@@ -2,10 +2,13 @@
 const $=id=>document.getElementById(id);
 let W=900,H=430,FLOOR=370,EXT=324,GV=260;
 const G=260,BL=30,PV=24,ZMIN=0.6,TAU=6.2832;
-const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+const cv=$('cv'),ctx=cv.getContext('2d'),root=$('root'),gameEl=$('game');
 const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 const bg=mkCanvas(2,2),terr=mkCanvas(2,2);
 let scale=1,dprCap=2,terrScale=1,terrDirty=true,slow=0;
+/* page layout: RW x RH is the landscape page, box* is the battlefield inside it, SIDE keeps tanks clear of the aim pads */
+let RW=900,RH=430,ROT=false,VW=900,boxL=0,boxT=0,boxW=900,boxH=430,SIDE=95;
+const INS={l:0,t:0,r:0,b:0};
 const rand=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

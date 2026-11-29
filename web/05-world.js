@@ -1,22 +1,39 @@
 /* ---------- world: sizing, terrain generation and rendering ---------- */
+/* The game is landscape only. The Android app's window is locked that way. In a browser held
+   upright the whole page is turned a quarter turn, so it still reads as landscape when the phone
+   is held sideways; nothing has a separate upright layout. */
+function layout(){
+  const vw=window.innerWidth||document.documentElement.clientWidth||900,vh=window.innerHeight||document.documentElement.clientHeight||430;
+  ROT=vh>vw&&!bridge();VW=vw;
+  RW=ROT?vh:vw;RH=ROT?vw:vh;
+  root.style.width=RW+'px';root.style.height=RH+'px';
+  root.style.transform=ROT?'translateX('+vw+'px) rotate(90deg)':'none';
+  root.classList.toggle('short',RH<340);
+  $('rotHint').textContent=ROT?' Hold your phone sideways.':'';
+}
+/* The world takes the page's shape: wider screens see more ground, squarer ones more sky. */
 function pickWorld(){
-  const r=stage.getBoundingClientRect();
-  if(r.width>0&&r.height>0){
-    const a=r.width/r.height;
-    if(a>=1.15){H=430;W=clamp(Math.round(H*a),700,1040);}
-    else{W=700;H=clamp(Math.round(W/a),430,840);}
-  }else{W=900;H=430;}
-  FLOOR=H-60;EXT=Math.round(W*0.36);
+  const a=RW/Math.max(1,RH);
+  if(a>=700/430){H=430;W=clamp(Math.round(H*a),700,1100);}
+  else{W=700;H=clamp(Math.round(W/a),430,640);}
+  const s=Math.min(RW/W,RH/H),bar=RH<340?52:58;
+  FLOOR=H-Math.max(60,Math.ceil(bar/s)+2);     // bedrock is at least as tall as the bottom bar
+  SIDE=Math.max(95,Math.ceil(70/s)+34);        // tanks start clear of the aim pads
+  EXT=Math.round(W*0.36);
 }
 function fit(){
-  const r=stage.getBoundingClientRect();
-  if(!(r.width>0&&r.height>0))return;
-  const s=Math.min(r.width/W,r.height/H);
+  const s=Math.min(RW/W,RH/H);
   const cw=Math.max(1,Math.floor(W*s)),ch=Math.max(1,Math.floor(H*s));
+  boxW=cw;boxH=ch;boxL=Math.floor((RW-cw)/2);boxT=Math.floor((RH-ch)/2);
+  gameEl.style.left=boxL+'px';gameEl.style.top=boxT+'px';gameEl.style.width=cw+'px';gameEl.style.height=ch+'px';
   cv.style.width=cw+'px';cv.style.height=ch+'px';
   const dpr=Math.min(window.devicePixelRatio||1,dprCap);
   cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr);
   scale=cv.width/W;
+  // camera-cutout padding only applies where the battlefield reaches that edge of the screen
+  const st=root.style;
+  st.setProperty('--sal',Math.max(0,INS.l-boxL)+'px');st.setProperty('--sat',Math.max(0,INS.t-boxT)+'px');
+  st.setProperty('--sar',Math.max(0,INS.r-(RW-boxL-cw))+'px');st.setProperty('--sab',Math.max(0,INS.b-(RH-boxT-ch))+'px');
   buildBg();terrDirty=true;
 }
 const gy=x=>ground[clamp(Math.round(x),0,W)];
@@ -76,7 +93,7 @@ function genWorld(idx){
   if(scene.flora.length){
     const nT=Math.round(W/78*scene.floraN);
     for(let i=0;i<nT*3&&trees.length<nT;i++){
-      const x=Math.round(rand(215,W-215));
+      const x=Math.round(rand(SIDE+120,W-SIDE-120));
       if(trees.some(t=>Math.abs(t.x-x)<22))continue;
       trees.push(mkTree(x,false));
     }
@@ -178,7 +195,7 @@ function addDirt(cx,cy,r){
 }
 
 function mkTank(i){
-  const x=i?W-rand(95,190):rand(95,190);
+  const x=i?W-rand(SIDE,SIDE+95):rand(SIDE,SIDE+95);
   const pool=WKEYS.slice();
   for(let k=pool.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1)),t=pool[k];pool[k]=pool[j];pool[j]=t;}
   return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:COLS[i],face:i?-1:1,
@@ -195,7 +212,7 @@ function newGame(m){
   if(m)mode=m;
   ['menu','over','pause','pick','arms'].forEach(id=>$(id).classList.add('hide'));
   document.body.classList.add('playing');
-  pickWorld();fit();genWorld(pickScene());
+  layout();pickWorld();fit();genWorld(pickScene());
   tanks=[mkTank(0),mkTank(1)];
   cur=0;wind=newWind();projs=[];spawn=[];booms=[];parts=[];floats=[];ai=null;pause=0;shake=0;flash=0;cam.z=1;paused=false;
   state='aim';refreshUI();setAmb();

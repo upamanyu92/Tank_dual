@@ -146,8 +146,10 @@ document.querySelectorAll('#menu .big[data-m]').forEach(b=>b.addEventListener('c
 $('counts').textContent=SCENES.length+' battlefields · '+WKEYS.length+' weapons';
 
 function pointerAim(e){
-  const t=tanks[cur],r=cv.getBoundingClientRect();if(!r.width)return;
-  const sx=(e.clientX-r.left)/r.width*W,sy=(e.clientY-r.top)/r.height*H;
+  const t=tanks[cur];
+  // undo the quarter turn, if any, to get the touch in page coordinates, then in world units
+  const lx=ROT?e.clientY:e.clientX,ly=ROT?VW-e.clientX:e.clientY;
+  const sx=(lx-boxL)/boxW*W,sy=(ly-boxT)/boxH*H;
   const wx=(sx-W/2)/cam.z+W/2,wy=(sy-H)/cam.z+H;
   const dx=wx-pivX(t),dy=pivY(t)-wy;
   let a=Math.atan2(dy,dx)*180/Math.PI;if(a<0)a=dx<0?180:0;
@@ -160,19 +162,17 @@ cv.addEventListener('pointermove',e=>{if(drag&&isHumanTurn()){pointerAim(e);e.pr
 ['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,()=>{drag=false;}));
 document.addEventListener('contextmenu',e=>e.preventDefault());
 let rsT=null;
-window.addEventListener('resize',()=>{
-  clearTimeout(rsT);
-  rsT=setTimeout(()=>{if(state==='menu'){pickWorld();fit();genWorld(lastScene<0?0:lastScene);}else fit();},80);
-});
+function relayout(){
+  layout();
+  if(state==='menu'){pickWorld();fit();genWorld(lastScene<0?0:lastScene);}else fit();
+}
+['resize','orientationchange'].forEach(n=>window.addEventListener(n,()=>{clearTimeout(rsT);rsT=setTimeout(relayout,80);}));
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){whistleStop();try{if(AC)AC.suspend();}catch(e){}if(state==='aim'||state==='fly')setPaused(true);}
   else{try{if(AC)AC.resume();}catch(e){}}
 });
 /* hooks for the Android wrapper */
-window.__insets=(l,t,r,b)=>{
-  const s=document.documentElement.style;
-  s.setProperty('--sal',(+l||0)+'px');s.setProperty('--sat',(+t||0)+'px');s.setProperty('--sar',(+r||0)+'px');s.setProperty('--sab',(+b||0)+'px');
-};
+window.__insets=(l,t,r,b)=>{INS.l=+l||0;INS.t=+t||0;INS.r=+r||0;INS.b=+b||0;fit();};
 window.__back=()=>{
   if(!$('pick').classList.contains('hide')||!$('arms').classList.contains('hide')){toMenu();return 'handled';}
   if(state==='menu')return 'exit';
@@ -199,10 +199,10 @@ function frame(ts){
   render();
   requestAnimationFrame(frame);
 }
-pickWorld();fit();genWorld(pickScene());
+layout();pickWorld();fit();genWorld(pickScene());
 requestAnimationFrame(frame);
 window.__game={
-  get s(){return {state,cur,tanks,projs,ents,booms:booms.length,wind,W,H,parts,scene:scene.id,cam,trees,fires,dprCap,paused};},
+  get s(){return {state,cur,tanks,projs,ents,booms:booms.length,wind,W,H,FLOOR,SIDE,rot:ROT,box:{l:boxL,t:boxT,w:boxW,h:boxH},page:{w:RW,h:RH},ground,parts,scene:scene.id,cam,trees,fires,dprCap,paused};},
   autoAim(){
     const t=tanks[cur],e=enemyOf(t),w=WEAPONS[t.weapons[t.sel]];let best=null,bd=1e9;
     for(let a=12;a<=168;a+=2)for(let pw=14;pw<=100;pw+=2){const h=sim(t,a,pw,w);if(!h)continue;const d=Math.hypot(h.x-e.x,h.y-(e.y-12));if(d<bd){bd=d;best={a,pw};}}

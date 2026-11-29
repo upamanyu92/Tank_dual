@@ -10,9 +10,12 @@
 html,body{height:100%;margin:0;overflow:hidden}
 body{position:fixed;top:0;left:0;right:0;bottom:0;background:#05070d;color:#fff;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
-#stage{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+/* #root is always a landscape box: the screen itself, or the screen turned a quarter turn when a browser is held upright */
+#root{position:absolute;top:0;left:0;width:100%;height:100%;transform-origin:0 0;overflow:hidden;background:#05070d}
+/* #game is sized by script to exactly the battlefield, so every control sits inside it */
+#game{position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden}
 canvas{display:block}
-#cv{touch-action:none}
+#cv{position:absolute;top:0;left:0;touch-action:none}
 button{font-family:inherit;color:#fff;margin:0;padding:0}
 .glass{background:rgba(10,16,32,.42);border:1px solid rgba(255,255,255,.28);box-shadow:0 1px 6px rgba(0,0,0,.25)}
 .ui{display:none}
@@ -40,7 +43,7 @@ body.playing .ui{display:flex}
 #bar{position:absolute;left:calc(8px + var(--sal));right:calc(8px + var(--sar));bottom:calc(6px + var(--sab));height:50px;gap:6px;align-items:stretch}
 .sq{width:54px;border-radius:12px;font-size:17px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 .sq small{font-size:9px;letter-spacing:.5px;color:rgba(255,255,255,.82)}
-#weapons{flex:1;min-width:0;display:flex;gap:5px;align-items:center;padding:4px;border-radius:12px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+#weapons{flex:1;min-width:0;display:flex;gap:5px;align-items:center;padding:4px;border-radius:12px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
 #weapons::-webkit-scrollbar{display:none}
 .wp{flex:none;height:40px;display:flex;align-items:center;gap:5px;padding:0 9px 0 4px;border-radius:9px;background:rgba(255,255,255,.08);
   border:1.5px solid transparent;font-size:11px;font-weight:600;white-space:nowrap}
@@ -57,14 +60,14 @@ button:active:not(:disabled){filter:brightness(1.4)}
 #tip b{color:var(--pc)}
 .overlay{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(5,7,13,.6);display:flex;align-items:center;justify-content:center;padding:12px;z-index:5}
 .card{width:100%;max-width:470px;max-height:100%;overflow:auto;background:rgba(18,25,46,.93);border:1px solid rgba(255,255,255,.18);
-  border-radius:16px;padding:16px 18px;text-align:center;touch-action:pan-y}
+  border-radius:16px;padding:16px 18px;text-align:center;touch-action:pan-x pan-y}
 .card.wide{max-width:900px;display:flex;flex-direction:column;overflow:hidden;padding:12px 14px}
 .head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex:none}
 .head h2{margin:0;font-size:17px;letter-spacing:1px}
 .head button{height:34px;padding:0 14px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);font-size:13px;font-weight:700}
-.scroll{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding-right:2px}
+.scroll{flex:1;min-height:0;overflow-y:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding-right:2px}
 .scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
-.sc{border-radius:10px;border:2px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);padding:0;overflow:hidden;display:flex;flex-direction:column;touch-action:pan-y}
+.sc{border-radius:10px;border:2px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);padding:0;overflow:hidden;display:flex;flex-direction:column;touch-action:pan-x pan-y}
 .sc canvas{width:100%;height:auto;display:block}
 .sc span{font-size:11px;font-weight:600;padding:4px 4px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc.rnd{border-color:#ffb347}
@@ -82,20 +85,29 @@ button:active:not(:disabled){filter:brightness(1.4)}
 .big.full{grid-column:1 / -1;height:40px;font-size:13px}
 .tips{margin:10px 0 0;font-size:11.5px;color:#97a3c4;line-height:1.5}
 .hide{display:none !important}
-@media (orientation:portrait){
-  #stage{bottom:192px}
-  .pad{top:auto;transform:none;bottom:calc(66px + var(--sab));flex-direction:row-reverse}
-  #fire{width:84px}
-  #banner{top:13%;font-size:20px}
-  #tip{bottom:calc(128px + var(--sab))}
-  .pl{flex-direction:column;align-items:flex-start;gap:0;line-height:1.1}
-  #h1{flex-direction:column;align-items:flex-end}
-  #windbox{padding:5px 8px}
-}
+/* compact controls for short landscape screens; the class is set by script from the page height */
+#root.short .rb{width:46px;height:46px;font-size:19px}
+#root.short .val{width:54px;padding:2px 0 3px}
+#root.short .val b{font-size:15px}
+#root.short .pad{gap:4px}
+#root.short #hud{top:calc(4px + var(--sat))}
+#root.short .pl .sc0{font-size:17px}
+#root.short #bar{height:46px;bottom:calc(4px + var(--sab))}
+#root.short .wp{height:36px}
+#root.short #tip{bottom:calc(54px + var(--sab))}
+#root.short #banner{font-size:20px}
+#root.short .card{padding:10px 14px}
+#root.short .card h1{font-size:24px}
+#root.short .card p{margin:4px 0 8px}
+#root.short .big{height:40px}
+#root.short .big.full{height:36px}
+#root.short .tips{display:none}
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="cv"></canvas></div>
+<div id="root">
+<div id="game">
+<canvas id="cv"></canvas>
 
 <div id="hud" class="ui">
   <div class="pl glass" id="h0"><b id="n0">You</b><span class="sc0" id="s0">0</span><small id="l0">10 shots</small></div>
@@ -124,6 +136,7 @@ button:active:not(:disabled){filter:brightness(1.4)}
   <div id="weapons" class="glass"></div>
   <button id="fire">FIRE</button>
 </div>
+</div><!-- /game -->
 
 <div class="overlay" id="menu">
   <div class="card">
@@ -136,7 +149,7 @@ button:active:not(:disabled){filter:brightness(1.4)}
       <button class="big" data-m="0">2 Players</button>
       <button class="big full" id="armsBtn">Armory · see every weapon</button>
     </div>
-    <div class="tips">Drag on the battlefield to aim, then fine-tune with the angle and power buttons.<br>Each place has its own weather, wind and gravity.</div>
+    <div class="tips">Drag on the battlefield to aim, then fine-tune with the angle and power buttons.<br>Each place has its own weather, wind and gravity.<span id="rotHint"></span></div>
   </div>
 </div>
 <div class="overlay hide" id="pick">
@@ -173,6 +186,8 @@ button:active:not(:disabled){filter:brightness(1.4)}
   </div>
 </div>
 
+</div><!-- /root -->
+
 <script>
 (()=>{
 'use strict';
@@ -180,10 +195,13 @@ button:active:not(:disabled){filter:brightness(1.4)}
 const $=id=>document.getElementById(id);
 let W=900,H=430,FLOOR=370,EXT=324,GV=260;
 const G=260,BL=30,PV=24,ZMIN=0.6,TAU=6.2832;
-const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+const cv=$('cv'),ctx=cv.getContext('2d'),root=$('root'),gameEl=$('game');
 const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 const bg=mkCanvas(2,2),terr=mkCanvas(2,2);
 let scale=1,dprCap=2,terrScale=1,terrDirty=true,slow=0;
+/* page layout: RW x RH is the landscape page, box* is the battlefield inside it, SIDE keeps tanks clear of the aim pads */
+let RW=900,RH=430,ROT=false,VW=900,boxL=0,boxT=0,boxW=900,boxH=430,SIDE=95;
+const INS={l:0,t:0,r:0,b:0};
 const rand=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -1601,24 +1619,41 @@ function vib(p){
   }catch(e){}
 }
 /* ---------- world: sizing, terrain generation and rendering ---------- */
+/* The game is landscape only. The Android app's window is locked that way. In a browser held
+   upright the whole page is turned a quarter turn, so it still reads as landscape when the phone
+   is held sideways; nothing has a separate upright layout. */
+function layout(){
+  const vw=window.innerWidth||document.documentElement.clientWidth||900,vh=window.innerHeight||document.documentElement.clientHeight||430;
+  ROT=vh>vw&&!bridge();VW=vw;
+  RW=ROT?vh:vw;RH=ROT?vw:vh;
+  root.style.width=RW+'px';root.style.height=RH+'px';
+  root.style.transform=ROT?'translateX('+vw+'px) rotate(90deg)':'none';
+  root.classList.toggle('short',RH<340);
+  $('rotHint').textContent=ROT?' Hold your phone sideways.':'';
+}
+/* The world takes the page's shape: wider screens see more ground, squarer ones more sky. */
 function pickWorld(){
-  const r=stage.getBoundingClientRect();
-  if(r.width>0&&r.height>0){
-    const a=r.width/r.height;
-    if(a>=1.15){H=430;W=clamp(Math.round(H*a),700,1040);}
-    else{W=700;H=clamp(Math.round(W/a),430,840);}
-  }else{W=900;H=430;}
-  FLOOR=H-60;EXT=Math.round(W*0.36);
+  const a=RW/Math.max(1,RH);
+  if(a>=700/430){H=430;W=clamp(Math.round(H*a),700,1100);}
+  else{W=700;H=clamp(Math.round(W/a),430,640);}
+  const s=Math.min(RW/W,RH/H),bar=RH<340?52:58;
+  FLOOR=H-Math.max(60,Math.ceil(bar/s)+2);     // bedrock is at least as tall as the bottom bar
+  SIDE=Math.max(95,Math.ceil(70/s)+34);        // tanks start clear of the aim pads
+  EXT=Math.round(W*0.36);
 }
 function fit(){
-  const r=stage.getBoundingClientRect();
-  if(!(r.width>0&&r.height>0))return;
-  const s=Math.min(r.width/W,r.height/H);
+  const s=Math.min(RW/W,RH/H);
   const cw=Math.max(1,Math.floor(W*s)),ch=Math.max(1,Math.floor(H*s));
+  boxW=cw;boxH=ch;boxL=Math.floor((RW-cw)/2);boxT=Math.floor((RH-ch)/2);
+  gameEl.style.left=boxL+'px';gameEl.style.top=boxT+'px';gameEl.style.width=cw+'px';gameEl.style.height=ch+'px';
   cv.style.width=cw+'px';cv.style.height=ch+'px';
   const dpr=Math.min(window.devicePixelRatio||1,dprCap);
   cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr);
   scale=cv.width/W;
+  // camera-cutout padding only applies where the battlefield reaches that edge of the screen
+  const st=root.style;
+  st.setProperty('--sal',Math.max(0,INS.l-boxL)+'px');st.setProperty('--sat',Math.max(0,INS.t-boxT)+'px');
+  st.setProperty('--sar',Math.max(0,INS.r-(RW-boxL-cw))+'px');st.setProperty('--sab',Math.max(0,INS.b-(RH-boxT-ch))+'px');
   buildBg();terrDirty=true;
 }
 const gy=x=>ground[clamp(Math.round(x),0,W)];
@@ -1678,7 +1713,7 @@ function genWorld(idx){
   if(scene.flora.length){
     const nT=Math.round(W/78*scene.floraN);
     for(let i=0;i<nT*3&&trees.length<nT;i++){
-      const x=Math.round(rand(215,W-215));
+      const x=Math.round(rand(SIDE+120,W-SIDE-120));
       if(trees.some(t=>Math.abs(t.x-x)<22))continue;
       trees.push(mkTree(x,false));
     }
@@ -1780,7 +1815,7 @@ function addDirt(cx,cy,r){
 }
 
 function mkTank(i){
-  const x=i?W-rand(95,190):rand(95,190);
+  const x=i?W-rand(SIDE,SIDE+95):rand(SIDE,SIDE+95);
   const pool=WKEYS.slice();
   for(let k=pool.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1)),t=pool[k];pool[k]=pool[j];pool[j]=t;}
   return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:COLS[i],face:i?-1:1,
@@ -1797,7 +1832,7 @@ function newGame(m){
   if(m)mode=m;
   ['menu','over','pause','pick','arms'].forEach(id=>$(id).classList.add('hide'));
   document.body.classList.add('playing');
-  pickWorld();fit();genWorld(pickScene());
+  layout();pickWorld();fit();genWorld(pickScene());
   tanks=[mkTank(0),mkTank(1)];
   cur=0;wind=newWind();projs=[];spawn=[];booms=[];parts=[];floats=[];ai=null;pause=0;shake=0;flash=0;cam.z=1;paused=false;
   state='aim';refreshUI();setAmb();
@@ -2981,8 +3016,10 @@ document.querySelectorAll('#menu .big[data-m]').forEach(b=>b.addEventListener('c
 $('counts').textContent=SCENES.length+' battlefields · '+WKEYS.length+' weapons';
 
 function pointerAim(e){
-  const t=tanks[cur],r=cv.getBoundingClientRect();if(!r.width)return;
-  const sx=(e.clientX-r.left)/r.width*W,sy=(e.clientY-r.top)/r.height*H;
+  const t=tanks[cur];
+  // undo the quarter turn, if any, to get the touch in page coordinates, then in world units
+  const lx=ROT?e.clientY:e.clientX,ly=ROT?VW-e.clientX:e.clientY;
+  const sx=(lx-boxL)/boxW*W,sy=(ly-boxT)/boxH*H;
   const wx=(sx-W/2)/cam.z+W/2,wy=(sy-H)/cam.z+H;
   const dx=wx-pivX(t),dy=pivY(t)-wy;
   let a=Math.atan2(dy,dx)*180/Math.PI;if(a<0)a=dx<0?180:0;
@@ -2995,19 +3032,17 @@ cv.addEventListener('pointermove',e=>{if(drag&&isHumanTurn()){pointerAim(e);e.pr
 ['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,()=>{drag=false;}));
 document.addEventListener('contextmenu',e=>e.preventDefault());
 let rsT=null;
-window.addEventListener('resize',()=>{
-  clearTimeout(rsT);
-  rsT=setTimeout(()=>{if(state==='menu'){pickWorld();fit();genWorld(lastScene<0?0:lastScene);}else fit();},80);
-});
+function relayout(){
+  layout();
+  if(state==='menu'){pickWorld();fit();genWorld(lastScene<0?0:lastScene);}else fit();
+}
+['resize','orientationchange'].forEach(n=>window.addEventListener(n,()=>{clearTimeout(rsT);rsT=setTimeout(relayout,80);}));
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){whistleStop();try{if(AC)AC.suspend();}catch(e){}if(state==='aim'||state==='fly')setPaused(true);}
   else{try{if(AC)AC.resume();}catch(e){}}
 });
 /* hooks for the Android wrapper */
-window.__insets=(l,t,r,b)=>{
-  const s=document.documentElement.style;
-  s.setProperty('--sal',(+l||0)+'px');s.setProperty('--sat',(+t||0)+'px');s.setProperty('--sar',(+r||0)+'px');s.setProperty('--sab',(+b||0)+'px');
-};
+window.__insets=(l,t,r,b)=>{INS.l=+l||0;INS.t=+t||0;INS.r=+r||0;INS.b=+b||0;fit();};
 window.__back=()=>{
   if(!$('pick').classList.contains('hide')||!$('arms').classList.contains('hide')){toMenu();return 'handled';}
   if(state==='menu')return 'exit';
@@ -3034,10 +3069,10 @@ function frame(ts){
   render();
   requestAnimationFrame(frame);
 }
-pickWorld();fit();genWorld(pickScene());
+layout();pickWorld();fit();genWorld(pickScene());
 requestAnimationFrame(frame);
 window.__game={
-  get s(){return {state,cur,tanks,projs,ents,booms:booms.length,wind,W,H,parts,scene:scene.id,cam,trees,fires,dprCap,paused};},
+  get s(){return {state,cur,tanks,projs,ents,booms:booms.length,wind,W,H,FLOOR,SIDE,rot:ROT,box:{l:boxL,t:boxT,w:boxW,h:boxH},page:{w:RW,h:RH},ground,parts,scene:scene.id,cam,trees,fires,dprCap,paused};},
   autoAim(){
     const t=tanks[cur],e=enemyOf(t),w=WEAPONS[t.weapons[t.sel]];let best=null,bd=1e9;
     for(let a=12;a<=168;a+=2)for(let pw=14;pw<=100;pw+=2){const h=sim(t,a,pw,w);if(!h)continue;const d=Math.hypot(h.x-e.x,h.y-(e.y-12));if(d<bd){bd=d;best={a,pw};}}

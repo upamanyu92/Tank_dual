@@ -38,6 +38,10 @@ To try the game without building, open `app/src/main/assets/index.html` in any b
 
 A battlefield is one `mkScene(...)` entry in `03-scenes.js`: sky colours, sun or moon, backdrop layers, ground palette, plants, creatures, weather, a sky event, terrain shape, gravity and maximum wind. A weapon is one entry in `WEAPONS` plus a `drawShell` case for its art; behaviour comes from flags such as `split`, `bounce`, `homing` or `pool`, handled in `06-game.js`.
 
+## Landscape only
+
+The game has one layout, and it is landscape. The Android app locks its window to landscape (either way up) in the manifest and again in `MainActivity`, and opts out of split-screen. In a browser held upright, the page turns itself a quarter turn so it still reads as landscape with the phone held sideways. The world takes the screen's shape, from narrow 16:9 phones through ultra-wide ones to 4:3 tablets, and the controls are always laid out inside the battlefield.
+
 ## Controls
 
 - Drag on the battlefield to aim roughly; use the angle and power buttons for fine adjustment.
