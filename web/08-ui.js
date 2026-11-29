@@ -1,0 +1,219 @@
+/* ---------- interface, menus, main loop ---------- */
+function isHumanTurn(){return state==='aim'&&!paused&&tanks.length>0&&!tanks[cur].ai;}
+let bannerT=null,tipT=null,pending=null;
+function showBanner(txt,col){
+  const b=$('banner');b.textContent=txt;b.style.color=col||'#fff';b.style.opacity='1';
+  clearTimeout(bannerT);bannerT=setTimeout(()=>{b.style.opacity='0';},1400);
+}
+function showTip(k){
+  const w=WEAPONS[k],e=$('tip');if(!w)return;
+  e.textContent='';const b=document.createElement('b');b.textContent=w.name;e.appendChild(b);e.appendChild(document.createTextNode('  '+w.info));
+  e.style.opacity='1';clearTimeout(tipT);tipT=setTimeout(()=>{e.style.opacity='0';},2800);
+}
+function shellIcon(k,wd,ht){
+  const ic=mkCanvas(wd,ht),c=ic.getContext('2d'),s=wd/30;
+  c.translate(wd/2,ht/2);c.scale(s,s);c.rotate(-0.3);drawShell(c,k,0.2,0.6);
+  return ic;
+}
+function updateHud(){
+  for(let i=0;i<2;i++){
+    const t=tanks[i];if(!t)continue;
+    $('n'+i).textContent=t.name;$('s'+i).textContent=t.score;
+    $('l'+i).textContent=t.weapons.length+(t.weapons.length===1?' shot':' shots');
+    $('h'+i).classList.toggle('on',i===cur&&(state==='aim'||state==='fly'));
+  }
+  const m=Math.abs(wind)/5;
+  $('windl').textContent=scene&&scene.under?'CURRENT':'WIND';
+  $('windv').textContent=scene&&scene.windMax===0?'none':wind===0?'calm':(wind<0?'◀ '+m:m+' ▶');
+}
+function aimLabels(){
+  const t=tanks[cur];if(!t)return;
+  $('angv').textContent=Math.round(t.angle<=90?t.angle:180-t.angle)+'°';
+  $('powv').textContent=Math.round(t.power);
+}
+function refreshUI(){
+  updateHud();
+  const t=tanks[cur];if(!t)return;
+  const human=isHumanTurn(),shown=mode.ai?tanks[0]:t;
+  document.documentElement.style.setProperty('--pc',shown.col);
+  const box=$('weapons');box.textContent='';
+  let selEl=null;
+  shown.weapons.forEach((k,i)=>{
+    const b=document.createElement('button');b.className='wp'+(i===shown.sel?' sel':'');b.disabled=!human;
+    b.appendChild(shellIcon(k,68,44));b.appendChild(document.createTextNode(WEAPONS[k].name));
+    b.addEventListener('click',()=>{if(!isHumanTurn())return;audio();tanks[cur].sel=i;SFX.tick();vib(8);refreshUI();showTip(k);});
+    box.appendChild(b);if(i===shown.sel)selEl=b;
+  });
+  if(selEl&&selEl.scrollIntoView){try{selEl.scrollIntoView({inline:'nearest',block:'nearest'});}catch(e){}}
+  ['aUp','aDn','pUp','pDn','fire'].forEach(id=>{$(id).disabled=!human;});
+  $('mvl').disabled=$('mvr').disabled=!human||t.moves<=0;
+  $('mvlc').textContent=$('mvrc').textContent='MOVE '+shown.moves;
+  aimLabels();
+}
+function nudgeAngle(up){
+  if(!isHumanTurn())return;
+  const t=tanks[cur],s=t.angle<90?1:t.angle>90?-1:t.face;
+  let e=s>0?t.angle:180-t.angle;e=clamp(Math.round(e)+(up?1:-1),0,90);
+  t.angle=s>0?e:180-e;aimLabels();
+}
+function nudgePower(d){if(!isHumanTurn())return;const t=tanks[cur];t.power=clamp(Math.round(t.power)+d,5,100);aimLabels();}
+function move(dir){
+  if(!isHumanTurn())return;const t=tanks[cur];
+  if(t.moves<=0||Math.abs(t.x-t.tx)>0.5)return;
+  audio();t.moves--;t.tx=clamp(t.x+dir*36,24,W-24);SFX.engine();vib([12,30,12,30,12]);refreshUI();
+}
+function hold(id,fn){
+  const b=$(id);let iv=null,to=null;
+  const stop=()=>{clearTimeout(to);clearInterval(iv);to=iv=null;};
+  b.addEventListener('pointerdown',e=>{
+    e.preventDefault();if(b.disabled)return;audio();fn();SFX.tick();vib(5);stop();
+    to=setTimeout(()=>{iv=setInterval(fn,55);},330);
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(n=>b.addEventListener(n,stop));
+}
+hold('aUp',()=>nudgeAngle(true));
+hold('aDn',()=>nudgeAngle(false));
+hold('pUp',()=>nudgePower(1));
+hold('pDn',()=>nudgePower(-1));
+$('mvl').addEventListener('click',()=>move(-1));
+$('mvr').addEventListener('click',()=>move(1));
+$('fire').addEventListener('click',()=>{audio();if(isHumanTurn())fire();});
+function setPaused(v){
+  if(state==='menu'||state==='over')return;
+  paused=v;$('pause').classList.toggle('hide',!v);
+  if(v)whistleStop();
+  setAmb();refreshUI();
+}
+$('pauseBtn').addEventListener('click',()=>{audio();vib(8);setPaused(true);});
+$('resume').addEventListener('click',()=>{audio();vib(8);setPaused(false);});
+$('snd').addEventListener('click',()=>{
+  muted=!muted;$('snd').textContent='Sound: '+(muted?'off':'on');
+  if(muted)whistleStop();else{audio();SFX.tick();}
+  setAmb();
+});
+if(!canVib){haptic=false;$('hap').textContent='Haptics: n/a';$('hap').disabled=true;}
+$('hap').addEventListener('click',()=>{haptic=!haptic;$('hap').textContent='Haptics: '+(haptic?'on':'off');vib(30);});
+
+const OVERLAYS=['menu','over','pause','pick','arms'];
+function showOnly(id){OVERLAYS.forEach(o=>$(o).classList.toggle('hide',o!==id));}
+function toMenu(){
+  state='menu';paused=false;ai=null;projs=[];spawn=[];ents=[];tanks=[];whistleStop();cam.z=1;
+  document.body.classList.remove('playing');
+  showOnly('menu');setAmb();
+}
+/* place picker: thumbnails are painted once, the first time it opens */
+function randomThumb(){
+  const c=mkCanvas(288,128),x=c.getContext('2d'),ids=[5,20,28,24];
+  ids.forEach((i,k)=>{const t=sceneThumb(SCENES[i],i);x.drawImage(t,k*72,0,72,128,k*72,0,72,128);});
+  x.fillStyle='rgba(8,12,24,.45)';x.fillRect(0,0,288,128);
+  x.fillStyle='#ffb347';x.font='900 84px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('?',144,68);
+  return c;
+}
+function openPicker(m){
+  pending=m||mode;
+  const box=$('scenes');
+  if(!box.childElementCount){
+    const add=(id,name,cvs,cls)=>{
+      const b=document.createElement('button');b.className='sc'+(cls?' '+cls:'');b.appendChild(cvs);
+      const s=document.createElement('span');s.textContent=name;b.appendChild(s);
+      b.addEventListener('click',()=>{audio();vib(10);sceneChoice=id;newGame(pending);SFX.turn();});
+      box.appendChild(b);
+    };
+    add('random','Random',randomThumb(),'rnd');
+    SCENES.forEach((sc,i)=>add(sc.id,sc.name,sceneThumb(sc,i)));
+  }
+  showOnly('pick');
+  try{$('pickScroll').scrollTop=0;}catch(e){}
+}
+function openArms(){
+  const box=$('armlist');
+  if(!box.childElementCount)WKEYS.forEach(k=>{
+    const d=document.createElement('div');d.className='arm';d.appendChild(shellIcon(k,88,56));
+    const t=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');
+    b.textContent=WEAPONS[k].name;s.textContent=WEAPONS[k].info;t.appendChild(b);t.appendChild(s);d.appendChild(t);box.appendChild(d);
+  });
+  showOnly('arms');
+}
+$('quit').addEventListener('click',()=>{vib(8);toMenu();});
+$('toMenu').addEventListener('click',()=>{vib(8);toMenu();});
+$('pickBack').addEventListener('click',()=>{vib(8);toMenu();});
+$('armsBack').addEventListener('click',()=>{vib(8);toMenu();});
+$('armsBtn').addEventListener('click',()=>{audio();vib(8);openArms();});
+$('again').addEventListener('click',()=>{audio();vib(10);state='menu';document.body.classList.remove('playing');openPicker(mode);});
+document.querySelectorAll('#menu .big[data-m]').forEach(b=>b.addEventListener('click',()=>{
+  audio();vib(10);const k=+b.dataset.m;openPicker(k>0?{ai:true,k}:{ai:false,k:1});
+}));
+$('counts').textContent=SCENES.length+' battlefields · '+WKEYS.length+' weapons';
+
+function pointerAim(e){
+  const t=tanks[cur],r=cv.getBoundingClientRect();if(!r.width)return;
+  const sx=(e.clientX-r.left)/r.width*W,sy=(e.clientY-r.top)/r.height*H;
+  const wx=(sx-W/2)/cam.z+W/2,wy=(sy-H)/cam.z+H;
+  const dx=wx-pivX(t),dy=pivY(t)-wy;
+  let a=Math.atan2(dy,dx)*180/Math.PI;if(a<0)a=dx<0?180:0;
+  t.angle=clamp(Math.round(a),0,180);
+  t.power=clamp(Math.round(Math.hypot(dx,dy)/3),5,100);
+  aimLabels();
+}
+cv.addEventListener('pointerdown',e=>{if(!isHumanTurn())return;audio();drag=true;try{cv.setPointerCapture(e.pointerId);}catch(_){}pointerAim(e);e.preventDefault();});
+cv.addEventListener('pointermove',e=>{if(drag&&isHumanTurn()){pointerAim(e);e.preventDefault();}});
+['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,()=>{drag=false;}));
+document.addEventListener('contextmenu',e=>e.preventDefault());
+let rsT=null;
+window.addEventListener('resize',()=>{
+  clearTimeout(rsT);
+  rsT=setTimeout(()=>{if(state==='menu'){pickWorld();fit();genWorld(lastScene<0?0:lastScene);}else fit();},80);
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){whistleStop();try{if(AC)AC.suspend();}catch(e){}if(state==='aim'||state==='fly')setPaused(true);}
+  else{try{if(AC)AC.resume();}catch(e){}}
+});
+/* hooks for the Android wrapper */
+window.__insets=(l,t,r,b)=>{
+  const s=document.documentElement.style;
+  s.setProperty('--sal',(+l||0)+'px');s.setProperty('--sat',(+t||0)+'px');s.setProperty('--sar',(+r||0)+'px');s.setProperty('--sab',(+b||0)+'px');
+};
+window.__back=()=>{
+  if(!$('pick').classList.contains('hide')||!$('arms').classList.contains('hide')){toMenu();return 'handled';}
+  if(state==='menu')return 'exit';
+  if(state==='over'){toMenu();return 'handled';}
+  setPaused(!paused);return 'handled';
+};
+window.__pause=()=>{whistleStop();try{if(AC)AC.suspend();}catch(e){}if(state==='aim'||state==='fly')setPaused(true);};
+window.__resume=()=>{try{if(AC)AC.resume();}catch(e){}};
+
+let last=0;
+function frame(ts){
+  const raw=(ts-last)/1000||0;last=ts;
+  const dt=Math.min(0.033,raw);
+  if(!paused){
+    if(state==='menu'){clock+=dt;ambient(dt);}
+    else{
+      update(dt);
+      if(raw<0.25){
+        slow=raw>0.03?slow+raw:Math.max(0,slow-raw*0.5);
+        if(slow>2.5&&dprCap>1){dprCap=Math.max(1,dprCap-0.5);slow=0;fit();}
+      }
+    }
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+pickWorld();fit();genWorld(pickScene());
+requestAnimationFrame(frame);
+window.__game={
+  get s(){return {state,cur,tanks,projs,ents,booms:booms.length,wind,W,H,parts,scene:scene.id,cam,trees,fires,dprCap,paused};},
+  autoAim(){
+    const t=tanks[cur],e=enemyOf(t),w=WEAPONS[t.weapons[t.sel]];let best=null,bd=1e9;
+    for(let a=12;a<=168;a+=2)for(let pw=14;pw<=100;pw+=2){const h=sim(t,a,pw,w);if(!h)continue;const d=Math.hypot(h.x-e.x,h.y-(e.y-12));if(d<bd){bd=d;best={a,pw};}}
+    if(best){t.angle=best.a;t.power=best.pw;}aimLabels();
+  },
+  newGame,update,fire,render,WKEYS,scenes:SCENES.map(s=>s.id),openPicker,openArms,
+  give(k){const t=tanks[cur];t.weapons[t.sel]=k;refreshUI();},
+  setScene(i){
+    genWorld(i);for(const t of tanks){t.tx=t.x;t.y=gy(t.x);t.fall=0;}
+    wind=newWind();cam.z=1;refreshUI();setAmb();
+  },
+  setWind(v){wind=v;updateHud();},
+  choose(id){sceneChoice=id;}
+};

@@ -42,6 +42,9 @@ jobs:
             -storepass tankduel -keypass tankduel -alias tankduel \
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tank Duel"
 
+      - name: Assemble the game page from web/
+        run: python3 tools/build_web.py
+
       - name: Build release APK
         run: ./gradlew --no-daemon assembleRelease
 
