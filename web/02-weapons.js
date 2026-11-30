@@ -3,20 +3,20 @@ const WEAPONS={
   pebble:{name:'Pebble',info:'Plain shell',r:30,d:30,boom:'fire'},
   thumper:{name:'Thumper',info:'Big, heavy blast',r:56,d:45,boom:'big'},
   tri:{name:'Tri-Shot',info:'Three tracer rounds',r:24,d:20,count:3,spread:5,boom:'pop'},
-  scatter:{name:'Scatter Pod',info:'Splits into five bomblets',r:22,d:16,split:5,kids:['bomblet'],boom:'pop'},
+  scatter:{name:'Scatter Pod',info:'Splits into five bomblets',r:22,d:14,split:5,kids:['bomblet'],boom:'pop'},
   mole:{name:'Mole',info:'Drills in, then bursts',r:32,d:38,drill:true,boom:'dirt'},
   mud:{name:'Mud Slinger',info:'Piles up a mound of dirt',r:46,d:8,dirt:true,boom:'mud'},
   hopper:{name:'Hopper',info:'Bounces twice',r:34,d:36,bounce:2,rest:0.62,boom:'fire'},
   needle:{name:'Needle',info:'Fast, ignores wind',r:16,d:55,nowind:true,fast:1.25,boom:'pierce'},
   skyfall:{name:'Skyfall',info:'Flare calls five missiles',r:22,d:15,rain:5,child:'missile',boom:'fire'},
   nuke:{name:'Titan',info:'Enormous blast. Stand clear',r:92,d:70,fast:0.92,boom:'nuke'},
-  flak:{name:'Flak Burst',info:'Seven fast pellets',r:15,d:9,count:7,spread:2.4,fast:1.15,boom:'pop'},
+  flak:{name:'Flak Burst',info:'Seven fast pellets',r:15,d:11,count:7,spread:2.4,fast:1.15,boom:'pop'},
   twin:{name:'Twin Rockets',info:'Two rockets side by side',r:28,d:26,count:2,spread:3.2,boom:'fire'},
   comet:{name:'Comet',info:'Very fast shard of ice',r:36,d:38,fast:1.38,boom:'ice'},
   quake:{name:'Tremor',info:'Shakes a wide stretch of ground',r:150,d:30,quake:true,boom:'none'},
   wall:{name:'Bulwark',info:'Raises a wall of earth',r:16,d:6,wall:true,boom:'mud'},
   frost:{name:'Frostbite',info:'Blast that leaves ice spikes',r:34,d:30,spikes:true,boom:'ice'},
-  firework:{name:'Firework',info:'Bursts into eight stars',r:16,d:9,split:8,radial:150,kids:['star'],boom:'star'},
+  firework:{name:'Firework',info:'Bursts into eight stars',r:18,d:12,split:8,radial:150,kids:['star'],boom:'star'},
   hydra:{name:'Hydra',info:'Splits, then splits again',r:16,d:8,split:3,gens:2,kids:['hydra2','hydra3'],boom:'pop'},
   meteor:{name:'Meteor Storm',info:'Flare calls six meteors',r:26,d:16,rain:6,rainVx:150,child:'rock',boom:'fire'},
   bomber:{name:'Air Raid',info:'A plane carpets the target',r:24,d:15,plane:6,child:'bomb',boom:'fire'},
@@ -57,14 +57,39 @@ const WEAPONS={
   helios:{name:'Chariot of Helios',info:'Drops fire all along its path',r:20,d:12,dropper:0.17,child:'fireball',boom:'fire',pack:'myth'},
   anvil:{name:"Hephaestus' Anvil",info:'Stops at the top, then plunges',r:44,d:46,plunge:true,boom:'big',pack:'myth'},
   ra:{name:'Eye of Ra',info:'Sun beam sweeps across the ground',r:10,d:30,sweep:96,boom:'none',pack:'myth'},
-  scarab:{name:'Scarab Swarm',info:'Five beetles scuttle to the enemy',r:14,d:10,split:5,kids:['scarabkid'],kidRunner:110,boom:'pop',pack:'myth'},
+  scarab:{name:'Scarab Swarm',info:'Five beetles scuttle to the enemy',r:14,d:7,split:5,kids:['scarabkid'],kidRunner:110,boom:'pop',pack:'myth'},
   khopesh:{name:'Khopesh',info:'Cuts through a hill and flies on',r:28,d:34,cleave:true,boom:'pop',pack:'myth'},
   excalibur:{name:'Excalibur',info:'Strikes the earth, light races both ways',r:130,d:28,slash:true,boom:'none',pack:'myth'}
 };
 const WKEYS=Object.keys(WEAPONS);
 WKEYS.forEach(k=>{WEAPONS[k].key=k;});
 const MYTHKEYS=WKEYS.filter(k=>WEAPONS[k].pack==='myth');
-const kidOf=w=>w._kid||(w._kid={r:w.r,d:w.d,boom:w.boom,key:w.key});
+/* Weapon classes. Each has its own way of dealing damage and its own answer to the weather.
+   core: share of the blast reach that does full damage; exp: how fast it falls away past that (1 is a straight
+   line, higher is sharper); floor: least share anything inside the reach takes; wind and rain: how hard each
+   pushes on the shell in flight. */
+const CLASSES={
+  shell:{name:'Shell',note:'even blast',core:0,exp:1,floor:0,wind:1,rain:1},
+  heavy:{name:'Heavy',note:'wide, full-strength core',core:0.38,exp:1.25,floor:0.12,wind:0.8,rain:1.5},
+  cluster:{name:'Cluster',note:'many small, sharp hits',core:0.12,exp:1.4,floor:0,wind:1.3,rain:1.1},
+  rocket:{name:'Rocket',note:'strong near the hit',core:0.18,exp:1.4,floor:0,wind:1.2,rain:1.3},
+  crawler:{name:'Crawler',note:'full damage on contact',core:0.6,exp:1,floor:0,wind:1,rain:1},
+  beam:{name:'Energy',note:'ignores wind and rain',core:0.75,exp:1,floor:0,wind:0,rain:0},
+  fire:{name:'Burner',note:'low hit, keeps burning',core:0,exp:0.7,floor:0,wind:1.1,rain:1.2},
+  status:{name:'Tactical',note:'light hit, lasting effect',core:0.2,exp:2,floor:0.15,wind:1,rain:1}
+};
+const CLASSOF={
+  shell:['pebble','tri','hopper','needle','comet','frost','boomer','skipper','grenade','khopesh'],
+  heavy:['thumper','nuke','quake','sticky','jack','mjolnir','anvil'],
+  cluster:['scatter','skyfall','flak','firework','hydra','meteor','bomber','ragnarok','pandora'],
+  rocket:['twin','swarm','seeker','gungnir'],
+  crawler:['mole','roller','twister','chain','fenrir','serpent','scarab'],
+  beam:['phantom','orbital','laser','tesla','hole','emp','keraunos','ra','excalibur'],
+  fire:['fountain','napalm','acid','surt','greekfire','helios'],
+  status:['mud','wall','horn','seed','trident','aegis','medusa']
+};
+for(const c in CLASSOF)for(const k of CLASSOF[c])WEAPONS[k].cls=c;
+const kidOf=w=>w._kid||(w._kid={r:w.r,d:w.d,boom:w.boom,key:w.key,cls:w.cls});
 /* what Pandora's Jar can throw out */
 const PANDORA=['bomblet','fireball','star','rock','bomb','hydra3','drone','scarabkid'];
 const speedOf=(pw,w)=>(130+pw*4.5)*(w.fast||1);

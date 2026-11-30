@@ -66,7 +66,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${{ github.run_number }}" dist/TankDuel.apk \
-            --target "${{ github.sha }}" \
-            --title "Tank Duel 1.0.${{ github.run_number }}" \
-            --notes "Download TankDuel.apk on an Android phone and open it to install. Built from commit ${{ github.sha }}."
+          # The release is named after the VERSION file. A later build of the same version replaces its APK.
+          V="$(tr -d '[:space:]' < VERSION)"
+          NOTES="Download TankDuel.apk on an Android phone and open it to install. Build ${{ github.run_number }}, from commit ${{ github.sha }}."
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" dist/TankDuel.apk --clobber
+            gh release edit "v$V" --notes "$NOTES"
+          else
+            gh release create "v$V" dist/TankDuel.apk --target "${{ github.sha }}" --title "Tank Duel $V" --notes "$NOTES"
+          fi

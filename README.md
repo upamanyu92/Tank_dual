@@ -1,6 +1,6 @@
 # Tank Duel
 
-A turn-based artillery game for Android. Two tanks trade shots across terrain that breaks apart; each side gets ten shells and the highest score wins. Play against the CPU (easy, normal, hard) or a second player on the same phone, on any of 53 battlefields with 59 weapons. Playing against the CPU earns coins, ranks, stars, medals and tank paint.
+A turn-based artillery game for Android. Two tanks trade shots across terrain that breaks apart; each side gets ten shells and the highest score wins. Play against the CPU (Rookie, Regular or Ace), a second player on the same phone, or another phone over Bluetooth, on 53 battlefields with 59 weapons. Matches earn coins, ranks, stars, medals and tank paint, and open harder battlefields.
 
 ## Install
 
@@ -19,12 +19,13 @@ The game is plain canvas and JavaScript with no dependencies. Its source lives i
 | `05-world.js` | terrain generation and rendering, match setup |
 | `06-game.js` | effects, damage, projectile physics, lasting effects, the CPU player |
 | `07-render.js` | drawing a frame |
-| `07b-rewards.js` | the saved profile: coins, ranks, stars, daily reward, missions, medals, tank paint |
+| `07b-rewards.js` | the saved profile: coins, ranks, stars, daily reward, missions, medals, tank paint, tiers and unlocks, per-battlefield goals, the profile screen |
+| `07c-net.js` | two-phone play: the message protocol, per-turn state sync and the Bluetooth screens |
 | `08-ui.js` | controls, menus, place picker, main loop |
 
-`python3 tools/build_web.py` joins them into one self-contained page, `app/src/main/assets/index.html`, which is committed. The Android app is a thin full-screen landscape wrapper around that page (`MainActivity.java`) that adds haptics, immersive mode, and back-button and pause handling.
+`python3 tools/build_web.py` joins them into one self-contained page, `app/src/main/assets/index.html`, which is committed. The Android app is a thin full-screen landscape wrapper around that page (`MainActivity.java`) that adds haptics, immersive mode, back-button and pause handling, and the Bluetooth link. The version people see is the one line in `VERSION`.
 
-Every push to `main` runs `.github/workflows/build-apk.yml`, which rebuilds the page, builds a signed APK and publishes it as a release. To build locally, open the folder in Android Studio, or run:
+Every push to `main` runs `.github/workflows/build-apk.yml`, which rebuilds the page, builds a signed APK and publishes it as the release named after `VERSION` (a later build of the same version replaces that release's APK). To build locally, open the folder in Android Studio, or run:
 
 ```
 python3 tools/build_web.py
@@ -43,13 +44,41 @@ A battlefield is one `mkScene(...)` entry in `03-scenes.js`: sky colours, sun or
 
 Twenty weapons and twenty battlefields are drawn from Norse, Greek, Egyptian and Arthurian legend: Mjölnir, Gungnir, Gjallarhorn, the Aegis, Medusa's Gaze, the Eye of Ra, Excalibur and others, fought over at Valhalla, Bifröst, Mount Olympus, the River Styx, Giza, Camelot and more. The names and stories are the old public-domain ones, and the art follows historical forms (a Viking-age hammer pendant, a vase-painter's thunderbolt, a winged sun disc) rather than any modern film or comic design.
 
-## Wind
+## Weapon classes and damage
 
-Wind is shown on a scale of 1 to 100 with an arrow for its direction, and the same number pushes a shell equally hard everywhere. Each battlefield has its own ceiling: sheltered places such as the Crystal Cavern stay low, most reach about 75, and Storm Coast, Jötunheim and Mount Olympus go all the way to 100. The two airless battlefields have none.
+Every weapon belongs to one of eight classes, and each class deals damage its own way and answers the weather its own way (`CLASSES` in `02-weapons.js`). Heavy weapons do full damage across a wide core and always clip anything inside the blast; cluster weapons make many small hits that fall away sharply; crawlers do full damage on contact; energy weapons are close to all-or-nothing; burners hit lightly and keep burning; tactical weapons hit lightly and leave an effect. The Armory shows each weapon's class and its top damage.
+
+When a shot lands, the number on the tank is the damage it took (several hits in quick succession add up into one number), and the points it is worth count up in the scorer's counter at the top.
+
+## Weather
+
+Wind is shown on a scale of 1 to 100 with an arrow for its direction. It changes every turn, usually drifting from where it was and now and then swinging round in a fresh gust. Where it can rain, rain has its own 0 to 100 readout beside the wind and builds and eases the same way.
+
+Wind pushes a shell sideways; rain drags it and pulls it down, so shots fall short. How much depends on the class: heavy shells are pushed least by wind and held back most by rain, light cluster shells and slow rockets drift furthest, and energy weapons (the Laser, the Orbital Lance and the rest of that class) ignore both. The aim guide and the CPU use the same physics as the real shot.
+
+Once rain reaches 50 it is a thunderstorm, and between turns lightning may strike: usually open ground, leaving a small crater and a scorch mark, sometimes a tank, which takes 8 to 14 damage (half of it goes to the other side as points). Each battlefield has its own ceilings for wind and rain; the two airless battlefields have neither.
+
+## Difficulty tiers
+
+The battlefields are split into Easy (17), Normal (18) and Hard (18), listed in `TIEROF` in `03-scenes.js`. The tier shapes the ground: Easy has gentle slopes and a level shelf under each starting position; Hard has steeper ground, one or two chasms between the tanks and often a spire in the way. It also sets the weather ceilings, so there are no thunderstorms on Easy and Hard is never calm.
+
+Easy is open from the start. Normal opens after wins on four different Easy battlefields, and Hard after wins on six different Normal ones; the picker shows the count. Wins against the CPU and over Bluetooth both count. Random, and the daily featured battlefield, only ever pick from what is unlocked.
+
+## Player profile and goals
+
+The profile screen (main menu) shows lifetime figures: total points, damage dealt, matches played and won, win rate, best score, rank, coins, stars, medals and tank paints. Every match adds its points and damage. Every battlefield has three goals, each paying coins once: First Victory, a High Score (140 on Easy, 170 on Normal, 200 on Hard) and 3-Star Mastery. They are listed in the profile and counted on each battlefield card.
+
+## Bluetooth play
+
+Two phones, each with the game open. One taps Bluetooth, then Host game; the other taps Bluetooth, then Join game, and picks the host from the list (paired phones are listed straight away, others as they are found). The host chooses the battlefield and the match starts on both screens; the host is the left-hand tank.
+
+How it works: `MainActivity` opens a plain RFCOMM socket (the host listens, the guest connects) and carries text lines between the two pages. The pages do the rest (`07c-net.js`). Both build the same battlefield from the same seed at the same world size, and the simulation is deterministic: it advances in fixed steps and everything that affects a shot draws from one seeded stream. So only inputs cross the link (aim, weapon choice, moves and the shot), and to be safe the host also sends its full state at the start of every turn for the guest to adopt. If the link drops, both phones say so and offer the way back to the menu.
+
+Permissions: on Android 12 and later the app asks for Nearby devices when you first host or join. On Android 11 and earlier, finding a phone that is not already paired needs Location to be allowed and switched on, because that is how those versions gate Bluetooth searches; paired phones can connect without it. Nothing but the match travels over the link.
 
 ## Rewards
 
-Matches against the CPU pay coins and experience. Experience raises your rank through fifteen titles; a win earns one to three stars for that battlefield (three for a crushing win, or any clear win on Hard). There is a daily reward that grows over a seven-day streak, three missions a day, twenty medals, one featured battlefield a day that pays double, and a garage of tank paints bought with coins or unlocked by rank, stars and medals. All of it is saved on the device only; nothing is sold and nothing is sent anywhere.
+Matches against the CPU or over Bluetooth pay coins and experience. Experience raises your rank through fifteen titles; a win earns one to three stars for that battlefield (three for a crushing win, or any clear win over an Ace CPU). There is a daily reward that grows over a seven-day streak, three missions a day, 23 medals, one featured battlefield a day that pays double, and a garage of tank paints bought with coins or unlocked by rank, stars and medals. All of it is saved on the device only; nothing is sold and nothing is sent anywhere.
 
 ## Landscape only
 
@@ -58,8 +87,8 @@ The game has one layout, and it is landscape. The Android app locks its window t
 ## Controls
 
 - Drag on the battlefield to aim roughly; use the angle and power buttons for fine adjustment.
-- Choose a battlefield before each match, or Random for a new one every time. Each has its own weather, wind and gravity.
-- Pick a shell from the bar at the bottom, check the wind, then press FIRE. The Armory on the main menu lists every weapon.
+- Choose a battlefield before each match, or Random for a different unlocked one every time. Each has its own weather and gravity.
+- Pick a shell from the bar at the bottom, check the wind and rain, then press FIRE. The Armory on the main menu lists every weapon.
 - Each tank can move four times per match.
 
 `tools/make_icons.py` regenerates the launcher icons.

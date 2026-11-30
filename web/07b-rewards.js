@@ -32,7 +32,7 @@ const MISSIONS=[
   {id:'place2',txt:'Fight on 2 different battlefields',goal:2,coin:50,k:'place'},
   {id:'mythwin',txt:'Win on a myth battlefield',goal:1,coin:60,k:'mythwin'},
   {id:'clean',txt:'Win without hurting yourself',goal:1,coin:60,k:'clean'},
-  {id:'hard',txt:'Beat the CPU on Hard',goal:1,coin:100,k:'hard'},
+  {id:'hard',txt:'Beat an Ace CPU',goal:1,coin:100,k:'hard'},
   {id:'margin',txt:'Win by 50 points or more',goal:1,coin:70,k:'margin'},
   {id:'move6',txt:'Move your tank 6 times',goal:6,coin:30,k:'move'}
 ];
@@ -44,8 +44,8 @@ const MEDALS=[
   {id:'wins50',name:'Conqueror',txt:'Win 50 matches',coin:500,test:p=>p.wins>=50},
   {id:'streak3',name:'On a Roll',txt:'Win 3 in a row',coin:100,test:p=>p.bestStreak>=3},
   {id:'streak7',name:'Unstoppable',txt:'Win 7 in a row',coin:300,test:p=>p.bestStreak>=7},
-  {id:'hard1',name:'Giant Slayer',txt:'Beat the CPU on Hard',coin:150,test:p=>p.hardWins>=1},
-  {id:'hard10',name:'Iron Will',txt:'Beat Hard 10 times',coin:400,test:p=>p.hardWins>=10},
+  {id:'hard1',name:'Giant Slayer',txt:'Beat an Ace CPU',coin:150,test:p=>p.hardWins>=1},
+  {id:'hard10',name:'Iron Will',txt:'Beat an Ace CPU 10 times',coin:400,test:p=>p.hardWins>=10},
   {id:'score250',name:'Sharpshooter',txt:'Score 250 in one match',coin:150,test:p=>p.bestScore>=250},
   {id:'score350',name:'Artillery Ace',txt:'Score 350 in one match',coin:300,test:p=>p.bestScore>=350},
   {id:'big60',name:'Bullseye',txt:'Land a single hit worth 60 or more',coin:120,test:p=>p.bestHit>=60},
@@ -58,12 +58,29 @@ const MEDALS=[
   {id:'arsenal',name:'Mythic Arsenal',txt:'Fire all 20 myth weapons',coin:200,test:p=>MYTHKEYS.every(k=>p.used[k])},
   {id:'daily7',name:'Dedicated',txt:'Claim the daily reward 7 days running',coin:200,test:p=>p.daily.best>=7},
   {id:'shield',name:'Unbreakable',txt:'Block 100 damage with Aegis',coin:150,test:p=>p.blocked>=100},
-  {id:'games100',name:'Old Soldier',txt:'Play 100 matches',coin:400,test:p=>p.games>=100}
+  {id:'games100',name:'Old Soldier',txt:'Play 100 matches',coin:400,test:p=>p.games>=100},
+  {id:'bt1',name:'Linked Up',txt:'Win a Bluetooth match',coin:150,test:p=>p.btWins>=1},
+  {id:'tiers',name:'Pathfinder',txt:'Unlock the Hard battlefields',coin:200,test:()=>tierOpen('hard')},
+  {id:'goals30',name:'Completionist',txt:'Complete 30 battlefield goals',coin:300,test:()=>goalTotal()>=30}
 ];
+/* Every battlefield has the same three goals; the score to beat rises with its tier. */
+const GOALS=[{name:'First Victory',coin:30},{name:'High Score',coin:40},{name:'3-Star Mastery',coin:60}];
+const goalState=sc=>[!!PROFILE.won[sc.id],(PROFILE.best[sc.id]|0)>=TIERS[sc.tier].score,(PROFILE.stars[sc.id]|0)>=3];
+const goalText=(sc,i)=>i===0?'First Victory':i===1?'Score '+TIERS[sc.tier].score+'+':'3-Star Mastery';
+const goalCount=sc=>goalState(sc).filter(Boolean).length;
+const goalTotal=()=>{let n=0;for(const sc of SCENES)n+=goalCount(sc);return n;};
+/* Tiers open in order: a tier needs wins on enough different battlefields of the one below it. */
+const tierWins=t=>{let n=0;for(const sc of SCENES)if(sc.tier===t&&PROFILE.won[sc.id])n++;return n;};
+function tierOpen(t){const need=TIERS[t].need;return !need||(tierOpen(need[0])&&tierWins(need[0])>=need[1]);}
+function tierNote(t){
+  const need=TIERS[t].need;if(!need||tierOpen(t))return '';
+  return Math.min(need[1],tierWins(need[0]))+'/'+need[1]+' '+TIERS[need[0]].name+' wins to unlock '+TIERS[t].name;
+}
 
 function freshProfile(){
   return {v:1,coins:0,xp:0,games:0,wins:0,losses:0,draws:0,streak:0,bestStreak:0,bestScore:0,bestHit:0,hardWins:0,blocked:0,
-    stars:{},used:{},places:{},mythWins:{},medals:{},skin:'amber',skins:{amber:1},
+    points:0,damage:0,btGames:0,btWins:0,pvpGames:0,
+    stars:{},used:{},places:{},mythWins:{},medals:{},best:{},won:{},goals:{},skin:'amber',skins:{amber:1},
     daily:{last:0,streak:0,best:0},day:{n:0,ids:[],prog:[],paid:[],places:{}}};
 }
 let memSave=null,dayShift=0;
@@ -80,6 +97,7 @@ function loadProfile(){
   }
   if(!SKINS.some(s=>s.id===f.skin))f.skin='amber';
   f.skins.amber=1;
+  for(const id in f.stars)if(f.stars[id]>0)f.won[id]=1;       // profiles from before per-map records: a star means a win
   return f;
 }
 function saveProfile(){
@@ -92,7 +110,11 @@ COLS[0]=skinOf(PROFILE.skin).col;
 
 /* days are counted in the phone's own time zone */
 const dayN=()=>{const d=new Date();return Math.floor((d.getTime()-d.getTimezoneOffset()*60000)/86400000)+dayShift;};
-const featuredIdx=()=>Math.floor(mulberry(dayN()*7919+13)()*SCENES.length);
+/* today's double-coin battlefield, always one the player has unlocked */
+function featuredIdx(){
+  const open=[];SCENES.forEach((s,i)=>{if(tierOpen(s.tier))open.push(i);});
+  return open[Math.floor(mulberry(dayN()*7919+13)()*open.length)];
+}
 
 function dailyState(){
   const t=dayN(),d=PROFILE.daily,can=d.last!==t,streak=can?(d.last===t-1?d.streak+1:1):Math.max(1,d.streak);
@@ -154,34 +176,44 @@ function buySkin(id){
   PROFILE.coins-=sk.cost;PROFILE.skins[id]=1;return equipSkin(id);
 }
 
-/* called once when a match ends: pays coins and XP, awards stars, moves missions and medals on */
+/* Called once when a match ends. Every match adds its points and damage to the lifetime totals. Matches against
+   the CPU or over Bluetooth also pay coins and XP, award stars, and move goals, tiers, missions and medals on. */
 function settleMatch(){
   rollDay();
-  const p=PROFILE,me=tanks[0],foe=tanks[1],sum={cpu:mode.ai,rows:[],coins:0,xp:0,stars:0,newStars:0,medals:[],missions:[],rankUp:null,lv0:levelOf(p.xp),xp0:p.xp};
+  const p=PROFILE,me=mode.net?tanks[NET.me]:tanks[0],foe=enemyOf(me),id=scene.id;
+  const sum={cpu:mode.ai||!!mode.net,rows:[],coins:0,xp:0,stars:0,newStars:0,medals:[],missions:[],rankUp:null,lv0:levelOf(p.xp),xp0:p.xp};
   const add=(txt,c)=>{c=Math.round(c);if(c>0){sum.rows.push([txt,c]);sum.coins+=c;}};
-  if(!mode.ai){add('Friendly match',15);sum.xp=15;}
+  const open0={normal:tierOpen('normal'),hard:tierOpen('hard')};
+  p.points+=me.score;p.damage+=me.st.dealt;
+  if(!sum.cpu){p.pvpGames++;add('Friendly match',15);sum.xp=15;}
   else{
-    const win=me.score>foe.score,draw=me.score===foe.score,hard=mode.k<0.8,easy=mode.k>1.6,dm=hard?1.5:easy?0.75:1,margin=me.score-foe.score,id=scene.id;
-    p.games++;
-    if(win){p.wins++;p.streak++;p.bestStreak=Math.max(p.bestStreak,p.streak);if(hard)p.hardWins++;if(scene.pack==='myth')p.mythWins[id]=1;}
+    const win=me.score>foe.score,draw=me.score===foe.score,ace=!mode.net&&mode.k<0.8,rookie=!mode.net&&mode.k>1.6,dm=ace?1.5:rookie?0.75:1,margin=me.score-foe.score;
+    p.games++;if(mode.net)p.btGames++;
+    if(win){p.wins++;p.streak++;p.bestStreak=Math.max(p.bestStreak,p.streak);if(ace)p.hardWins++;if(mode.net)p.btWins++;if(scene.pack==='myth')p.mythWins[id]=1;p.won[id]=1;}
     else{p.streak=0;if(draw)p.draws++;else p.losses++;}
     p.bestScore=Math.max(p.bestScore,me.score);p.bestHit=Math.max(p.bestHit,me.st.maxHit);p.blocked+=me.st.blocked;
+    p.best[id]=Math.max(p.best[id]|0,me.score);
     for(const k in me.st.used)p.used[k]=1;
     add(win?'Victory':draw?'Draw':'Battle fought',(win?60:draw?30:20)*dm);
     add('Score bonus',Math.floor(me.score/10));
     if(win&&p.streak>=2)add('Win streak of '+p.streak,Math.min(p.streak,5)*10);
     if(!p.places[id]){p.places[id]=1;add('New battlefield',15);}
     if(win){
-      // one star for the win, two for a clear win, three for a crushing one (or any clear win on Hard); Easy stops at two
-      let st=1;if(margin>=40)st=2;if(st===2&&(hard||(!easy&&margin>=100)))st=3;
+      // one star for the win, two for a clear win, three for a crushing one (or any clear win over an Ace); a Rookie stops at two
+      let st=1;if(margin>=40)st=2;if(st===2&&(ace||(!rookie&&margin>=100)))st=3;
       sum.stars=st;const old=p.stars[id]|0;
       if(st>old){sum.newStars=st-old;p.stars[id]=st;add(sum.newStars>1?sum.newStars+' new stars':'New star',25*sum.newStars);}
-    }else sum.stars=0;
+    }
     if(SCENES[featuredIdx()].id===id)add('Featured battlefield, doubled',sum.coins);
     sum.xp=Math.round((40+me.score/4+(win?60:draw?20:0))*dm);
+    // this battlefield's own goals
+    const gs=goalState(scene);let paid=p.goals[id]|0;
+    gs.forEach((ok,i)=>{if(ok&&!(paid&(1<<i))){paid|=1<<i;add('Goal: '+goalText(scene,i),GOALS[i].coin);}});
+    p.goals[id]=paid;
+    for(const t of ['normal','hard'])if(!open0[t]&&tierOpen(t)){sum.unlocked=t;add(TIERS[t].name+' battlefields unlocked',100);}
     const D=p.day;D.places[id]=1;
     const fig={game:1,win:win?1:0,score:me.score,big:me.st.maxHit>=40?1:0,hits:me.st.hits,myth:me.st.myth,mythwin:win&&scene.pack==='myth'?1:0,
-      clean:win&&me.st.self===0?1:0,hard:win&&hard?1:0,margin:win&&margin>=50?1:0,move:me.st.moved};
+      clean:win&&me.st.self===0?1:0,hard:win&&ace?1:0,margin:win&&margin>=50?1:0,move:me.st.moved};
     D.ids.forEach((mid,i)=>{
       const m=MISSIONS.find(x=>x.id===mid);if(!m||D.paid[i])return;
       D.prog[i]=m.k==='place'?countKeys(D.places):(D.prog[i]||0)+(fig[m.k]||0);
@@ -218,7 +250,7 @@ function updateMenu(){
 function renderOver(sum){
   const box=$('ovR');box.textContent='';
   for(const r of sum.rows){
-    const e=el('div','row'+(/^(Medal|Promoted|Mission)/.test(r[0])?' hi':''));
+    const e=el('div','row'+(/^(Medal|Promoted|Mission|Goal|Easy|Normal|Hard)/.test(r[0])?' hi':''));
     e.appendChild(el('span',null,r[0]));e.appendChild(el('b','coin','+'+r[1]));box.appendChild(e);
   }
   const tot=el('div','row tot');tot.appendChild(el('span',null,'Total · +'+sum.xp+' XP'));tot.appendChild(el('b','coin','+'+sum.coins));box.appendChild(tot);
@@ -230,7 +262,7 @@ function renderOver(sum){
   const target=sum.xp1;
   setTimeout(()=>{setRankBar($('ovLv'),$('ovRank'),$('ovXpT'),fill,target,sum.rankUp?' · promoted':'');},80);
   if(sum.coins>0)setTimeout(()=>SFX.coin(),600);
-  if(sum.medals.length||sum.rankUp)setTimeout(()=>SFX.medal(),1000);
+  if(sum.medals.length||sum.rankUp||sum.unlocked)setTimeout(()=>SFX.medal(),1000);
 }
 function tankIcon(col){
   const c=mkCanvas(128,72),x=c.getContext('2d');x.translate(62,68);x.scale(2,2);
@@ -295,4 +327,56 @@ function openRewards(){
   s.appendChild(el('div','rec','Matches '+p.games+' · won '+p.wins+' · lost '+p.losses+' · drawn '+p.draws+' · best score '+p.bestScore+' · best hit '+p.bestHit+' · longest streak '+p.bestStreak));
   showOnly('rew');
   scr.scrollTop=keep;
+}
+
+/* ---------- player profile ---------- */
+function openProfile(){
+  rollDay();syncSkins();
+  const p=PROFILE,box=$('profBody');box.textContent='';
+  const sec=t=>{const s=el('div','sec');if(t)s.appendChild(el('h3',null,t));box.appendChild(s);return s;};
+  // rank strip
+  let s=sec();
+  const strip=el('div','prof'),rk=el('div','rk'),lv=el('b'),pm=el('div','pfm'),pl=el('div','pfl'),nm=el('b'),nx=el('span'),bar=el('div','xp'),fill=el('i'),pc=el('div','pfc');
+  rk.appendChild(lv);pl.appendChild(nm);pl.appendChild(nx);bar.appendChild(fill);pm.appendChild(pl);pm.appendChild(bar);
+  pc.appendChild(el('span','coin',p.coins));pc.appendChild(el('span','star',starTotal()+' / '+SCENES.length*3));
+  strip.appendChild(rk);strip.appendChild(pm);strip.appendChild(pc);s.appendChild(strip);
+  setRankBar(lv,nm,nx,fill,p.xp);
+  // lifetime figures
+  s=sec('Lifetime');
+  const played=p.games+p.pvpGames,grid=el('div','stats');
+  [['Total points',p.points],['Damage dealt',p.damage],['Matches played',played],['Matches won',p.wins],
+   ['Win rate',p.games?Math.round(p.wins/p.games*100)+'%':'–'],['Best score',p.bestScore],['Best single hit',p.bestHit],['Longest win streak',p.bestStreak],
+   ['Bluetooth wins',p.btWins+' of '+p.btGames],['Medals',countKeys(p.medals)+' of '+MEDALS.length],['Tank paints',countKeys(p.skins)+' of '+SKINS.length],['Goals done',goalTotal()+' of '+SCENES.length*3]
+  ].forEach(r=>{const e=el('div','stat');e.appendChild(el('b',null,r[1]));e.appendChild(el('small',null,r[0]));grid.appendChild(e);});
+  s.appendChild(grid);
+  // paints and medals held
+  s=sec('Tank paints unlocked');
+  const chips=el('div','chips');
+  for(const sk of SKINS)if(p.skins[sk.id]){const c=el('span','chip'+(p.skin===sk.id?' on':''),sk.name);const dot=el('i');dot.style.background=sk.col;c.insertBefore(dot,c.firstChild);chips.appendChild(c);}
+  s.appendChild(chips);
+  s=sec('Medals earned');
+  const mc=el('div','chips');let any=false;
+  for(const m of MEDALS)if(p.medals[m.id]){any=true;mc.appendChild(el('span','chip gold',m.name));}
+  if(!any)mc.appendChild(el('span','chip','None yet. Win a match to earn the first.'));
+  s.appendChild(mc);
+  // every battlefield's goals, by tier
+  for(const t of TIER_ORDER){
+    const list=SCENES.filter(sc=>sc.tier===t),open=tierOpen(t);
+    let done=0;for(const sc of list)done+=goalCount(sc);
+    s=sec(TIERS[t].name+' battlefields · '+done+' of '+list.length*3+' goals'+(open?'':' · locked: '+tierNote(t)));
+    const rows=el('div','maps');
+    for(const sc of list){
+      const r=el('div','map'+(open?'':' lock')),head=el('div','mh'),st=el('span','st'),n=p.stars[sc.id]|0,gs=goalState(sc);
+      head.appendChild(el('b',null,sc.name));
+      for(let i=0;i<3;i++)st.appendChild(el(i<n?'b':'s',null,'★'));
+      head.appendChild(st);head.appendChild(el('small',null,'best '+(p.best[sc.id]|0)));
+      r.appendChild(head);
+      const gl=el('div','gl');
+      gs.forEach((ok,i)=>gl.appendChild(el('span','goal'+(ok?' ok':''),(ok?'✓ ':'')+goalText(sc,i))));
+      r.appendChild(gl);rows.appendChild(r);
+    }
+    s.appendChild(rows);
+  }
+  showOnly('prof');
+  try{$('profScroll').scrollTop=0;}catch(e){}
 }

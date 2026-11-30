@@ -275,6 +275,50 @@ const SCENES=[
     fauna:'fish',faunaCol:'255,210,90',weather:'bubbles',wCol:'220,250,255',wN:44,event:'rays',grav:0.7,windMax:6,under:1})
 ];
 
+/* ---------- difficulty tiers and rainfall ---------- */
+/* Easy places have gentle ground and mild weather; Hard ones have steep ground, chasms and the worst weather.
+   need: how many different battlefields of the tier below must be won before this tier opens. */
+const TIERS={
+  easy:{name:'Easy',amp:[0.62,0.5,0.4],wind:0.75,rain:0.6,score:140,need:null},
+  normal:{name:'Normal',amp:[1,1,1],wind:1,rain:1,score:170,need:['easy',4]},
+  hard:{name:'Hard',amp:[1.25,1.2,1.2],wind:1.2,rain:1.2,score:200,need:['normal',6]}
+};
+const TIER_ORDER=['easy','normal','hard'];
+const TIEROF={
+  easy:['day','dusk','salt','beach','wheat','savanna','dunes','blossom','lantern','swamp','camelot','nile','avalon','aegean','troy','giza','valhalla'],
+  normal:['night','autumn','jungle','bamboo','mushroom','aurora','haunted','tundra','neon','yard','canyon','reef','xeno','waste','yggdrasil','labyrinth','karnak','niflheim'],
+  hard:['storm','volcano','crystal','sky','synth','ice','lunar','space','mars','bifrost','jotunheim','muspelheim','fjord','olympus','styx','forge','duat','atlantis']
+};
+/* heaviest rain each place can see, before its tier is applied; places not listed never get rain */
+const RAINOF={storm:100,neon:80,swamp:80,jungle:80,bamboo:70,fjord:70,autumn:60,haunted:60,yggdrasil:60,camelot:60,avalon:60,day:50,night:50,beach:50,yard:50,olympus:50,aegean:50,
+  dusk:40,blossom:40,wheat:40,waste:40,mushroom:40,xeno:40,valhalla:40,troy:40,nile:40,savanna:30,lantern:30,sky:30,canyon:20,salt:20,labyrinth:20};
+SCENES.forEach(sc=>{
+  sc.tier=TIER_ORDER.find(t=>TIEROF[t].indexOf(sc.id)>=0)||'normal';
+  sc.rain=RAINOF[sc.id]||0;
+  sc.wet=sc.weather==='rain'?1:0;                 // places where it is usually raining
+  if(sc.wet)sc.weather='none';                    // rain is drawn by its own layer now, at whatever strength it has this turn
+});
+/* strongest wind a place can have, 1 to 100; 0 means there is no air to move. Hard places with any air at all are never calm. */
+const windCap=sc=>sc.windMax<=0?0:Math.min(100,Math.max(sc.tier==='hard'?45:0,Math.round(sc.windMax*7.5*TIERS[sc.tier].wind)));
+const rainCap=sc=>Math.min(100,Math.round(sc.rain*TIERS[sc.tier].rain));
+function updRain(dt){
+  const want=Math.round(rainVal*1.3*(dprCap<=1?0.6:1));
+  while(drops.length<want)drops.push({x:rand(-EXT,W+EXT),y:rand(-H*0.2,H*0.92),sp:rand(0.5,1.25)});
+  if(drops.length>want)drops.length=Math.max(want,drops.length-4);
+  for(const m of drops){
+    m.x+=wind*3.2*dt;m.y+=(430+m.sp*160)*dt;
+    if(m.x>W+EXT)m.x=-EXT;else if(m.x<-EXT)m.x=W+EXT;
+    if(m.y>H*0.96){m.y=-6;m.x=rand(-EXT,W+EXT);}
+  }
+}
+function drawRain(){
+  if(!drops.length)return;
+  ctx.strokeStyle='rgba(190,208,230,'+(0.28+rainVal*0.002).toFixed(2)+')';ctx.lineWidth=1;ctx.beginPath();
+  const k=wind*3.2/500;
+  for(const m of drops){ctx.moveTo(m.x,m.y);ctx.lineTo(m.x-k*11,m.y-11);}
+  ctx.stroke();
+}
+
 /* ---------- sky and backdrop painting (world units; the caller sets the scale) ---------- */
 function paintBody(b,B,w,h){
   if(!B||B.t==='none')return;
@@ -1039,8 +1083,8 @@ function updEvents(dt){
   if(meteor){meteor.t+=dt;meteor.x+=meteor.vx*dt;meteor.y+=meteor.vy*dt;if(meteor.t>meteor.life)meteor=null;}
   else if(e==='meteor'&&Math.random()<dt*0.07)meteor={x:rand(W*0.15,W*0.85),y:rand(0,H*0.18),vx:rand(260,420)*(Math.random()<0.5?1:-1),vy:rand(90,160),t:0,life:0.7};
   else if(e==='sat'&&Math.random()<dt*0.08)meteor={x:-10,y:rand(H*0.05,H*0.3),vx:rand(40,70),vy:rand(-4,4),t:0,life:(W+20)/40,sat:1};
-  if(e==='lightning'){
-    if(bolt){bolt.t+=dt;if(bolt.t>0.24)bolt=null;}
+  if(bolt){bolt.t+=dt;if(bolt.t>0.24)bolt=null;}
+  if(e==='lightning'||rainVal>=STORMY){      // far-off lightning whenever a storm is overhead
     boltT-=dt;
     if(boltT<=0){
       boltT=rand(3.5,9);

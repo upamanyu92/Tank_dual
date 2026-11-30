@@ -42,16 +42,18 @@ const enemyOf=t=>tanks[0]===t?tanks[1]:tanks[0];
 const pivX=t=>t.x+PV*Math.sin(t.tilt),pivY=t=>t.y-PV*Math.cos(t.tilt);
 
 function shapeTerrain(sh){
+  const tier=scene.tier,TA=TIERS[tier].amp;
   const base=H*0.64,ph=[rand(0,6.3),rand(0,6.3),rand(0,6.3)];
   let am=[rand(32,56),rand(14,26),rand(5,10)],fr=[rand(0.004,0.008),rand(0.012,0.019),rand(0.033,0.048)];
   if(sh==='dunes'){am=[rand(40,60),rand(8,14),rand(1,3)];fr=[rand(0.005,0.008),rand(0.011,0.016),0.04];}
   else if(sh==='jagged')am=[rand(30,50),rand(20,30),rand(9,15)];
   else if(sh==='flat')am=[rand(5,9),rand(2,4),rand(0.5,1.5)];
   else if(sh==='craters')am=[rand(14,24),rand(6,10),rand(2,4)];
-  const raw=new Float32Array(W+1);
+  for(let i=0;i<3;i++)am[i]*=TA[i];           // gentler ground on Easy, steeper on Hard
+  const raw=new Float32Array(W+1),pk=tier==='easy'?62:tier==='hard'?118:95;
   for(let x=0;x<=W;x++){
     let y=base;for(let i=0;i<3;i++)y+=am[i]*Math.sin(x*fr[i]+ph[i]);
-    if(sh==='peak')y-=95*Math.exp(-Math.pow((x-W/2)/(W*0.15),2))-18;
+    if(sh==='peak')y-=pk*Math.exp(-Math.pow((x-W/2)/(W*0.15),2))-18;
     raw[x]=y;
   }
   if(sh==='mesa'||sh==='steps'){
@@ -66,18 +68,45 @@ function shapeTerrain(sh){
       const u=Math.abs(x-cx)/cr;raw[x]+=u<1?dp*(1-u*u):-5*Math.max(0,1-(u-1)/0.3);
     }
   }
-  for(let x=0;x<=W;x++)ground[x]=clamp(raw[x],H*0.42,FLOOR-36);
+  const blur=r=>{const tmp=new Float32Array(raw);for(let x=0;x<=W;x++){let s=0,n=0;for(let k=-r;k<=r;k++){const i=x+k;if(i>=0&&i<=W){s+=tmp[i];n++;}}raw[x]=s/n;}};
+  if(tier==='easy'){
+    // smooth slopes, and a wide level shelf under each starting position
+    blur(8);
+    [[SIDE-45,SIDE+140],[W-SIDE-140,W-SIDE+45]].forEach(z=>{
+      const a=Math.max(0,Math.floor(z[0])),b=Math.min(W,Math.ceil(z[1]));let s=0;for(let x=a;x<=b;x++)s+=raw[x];
+      const lvl=s/(b-a+1);
+      for(let x=a;x<=b;x++){const e=Math.min(1,Math.min(x-a,b-x)/40),k=e*e*(3-2*e);raw[x]+=(lvl-raw[x])*k*0.85;}
+    });
+  }else if(tier==='hard'){
+    // one or two chasms between the tanks, and often a spire that blocks the flat shot
+    const n=rand(0,1)<0.5?1:2;
+    for(let c=0;c<n;c++){
+      const cx=W*rand(0.3,0.7),hw=rand(20,34),dp=rand(46,78);
+      for(let x=Math.max(0,Math.floor(cx-hw));x<=Math.min(W,Math.ceil(cx+hw));x++){const u=Math.abs(x-cx)/hw;raw[x]+=dp*(1-u*u*u);}
+    }
+    if(sh!=='peak'&&sh!=='flat'&&rand(0,1)<0.65){
+      const px=W*rand(0.36,0.64),ph2=rand(38,68),pw=rand(22,34);
+      for(let x=0;x<=W;x++)raw[x]-=ph2*Math.exp(-Math.pow((x-px)/pw,2));
+    }
+  }
+  const hi=H*(tier==='hard'?0.33:0.42),lo=FLOOR-(tier==='hard'?28:36);
+  for(let x=0;x<=W;x++)ground[x]=clamp(raw[x],hi,lo);
 }
 function mkTree(x,fixed,kind){
   kind=kind||pick(scene.flora);const m=FLORA[kind];
-  return {x,h:rand(m.h[0],m.h[1]),kind,ph:rand(0,6.3),alive:true,burn:0,char:false,fixed:!!fixed,ci:(Math.random()*3)|0};
+  return {x,h:rand(m.h[0],m.h[1]),kind,ph:rand(0,6.3),alive:true,burn:0,char:false,fixed:!!fixed,ci:(RNG()*3)|0};
 }
-function genWorld(idx){
+/* Builds a battlefield. The same seed, at the same world size, always gives the same ground, trees and sky. */
+function genWorld(idx,seed){
   scene=SCENES[idx];lastScene=idx;GV=G*scene.grav;
+  RNG=mulberry(seed==null?(Math.random()*2147483647)|0:seed);
+  try{buildWorld();}finally{RNG=Math.random;}
+}
+function buildWorld(){
   ground=new Float32Array(W+1);bare=new Uint8Array(W+1);ice=new Uint8Array(W+1);
-  scorch=[];fires=[];hots=[];ents=[];meteor=null;bolt=null;boltT=rand(2,5);
+  scorch=[];fires=[];hots=[];ents=[];drops=[];meteor=null;bolt=null;boltT=rand(2,5);
   shapeTerrain(scene.shape);
-  bgSeed=(Math.random()*1e9)|0;
+  bgSeed=(RNG()*1e9)|0;
   stars=[];
   if(scene.stars>0)for(let i=0;i<Math.round(70*scene.stars);i++)stars.push({x:rand(0,W),y:rand(0,H*0.42),r:rand(0.5,1.5),a:rand(0.3,0.9),ph:rand(0,6.3)});
   clouds=[];for(let i=0;i<scene.cloudN;i++)clouds.push({x:rand(-EXT,W+EXT),y:rand(H*0.03,H*0.36),s:rand(0.55,1.3),v:rand(0.5,1.2)});
@@ -195,34 +224,59 @@ function addDirt(cx,cy,r){
 }
 
 function mkTank(i){
-  const x=i?W-rand(SIDE,SIDE+95):rand(SIDE,SIDE+95);
+  const x=Math.round((i?W-grand(SIDE,SIDE+95):grand(SIDE,SIDE+95))*16)/16;
   const pool=WKEYS.slice();
-  for(let k=pool.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1)),t=pool[k];pool[k]=pool[j];pool[j]=t;}
-  return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:COLS[i],face:i?-1:1,
-    name:i?(mode.ai?'CPU':'Player 2'):(mode.ai?'You':'Player 1'),
-    weapons:pool.slice(0,10),sel:0,moves:4,ai:i===1&&mode.ai,score:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
-    shield:0,shieldHit:0,stone:0,st:{shots:0,hits:0,maxHit:0,self:0,blocked:0,moved:0,myth:0,used:{}}};
+  for(let k=pool.length-1;k>0;k--){const j=Math.floor(grnd()*(k+1)),t=pool[k];pool[k]=pool[j];pool[j]=t;}
+  const mine=mode.net?i===NET.me:i===0;
+  return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:mode.net?NET.cols[i]:COLS[i],face:i?-1:1,
+    name:mode.net?(mine?'You':'Rival'):i?(mode.ai?'CPU':'Player 2'):(mode.ai?'You':'Player 1'),
+    weapons:pool.slice(0,10),sel:0,moves:4,ai:i===1&&mode.ai,score:0,shown:0,pop:0,popT:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
+    shield:0,shieldHit:0,stone:0,st:{shots:0,hits:0,maxHit:0,dealt:0,self:0,blocked:0,moved:0,myth:0,used:{}}};
 }
-/* strongest wind a battlefield can have, on the 1 to 100 scale; 0 means there is no air to move */
-const windCap=sc=>Math.min(100,Math.round(sc.windMax*7.5));
-function newWind(){
+/* Weather moves between turns. Wind (1 to 100, see windCap for each place's ceiling) usually drifts from where
+   it was and now and then swings round in a fresh gust; rain builds and eases the same way. */
+function newWind(first){
   const mx=windCap(scene);
   if(mx<1){windVal=0;return 0;}
-  windVal=Math.min(mx,1+Math.floor(Math.pow(Math.random(),1.25)*mx))*(Math.random()<0.5?-1:1);
-  return windVal*WINDK;
+  let v;
+  if(first||grnd()<0.18)v=Math.min(mx,1+Math.floor(Math.pow(grnd(),1.25)*mx))*(grnd()<0.5?-1:1);
+  else{
+    v=clamp(Math.round(windVal+grand(-0.32,0.32)*mx),-mx,mx);
+    if(v===0)v=windVal<0?-1:1;
+  }
+  windVal=v;return v*WINDK;
+}
+function newRain(first){
+  const mx=rainCap(scene);
+  if(mx<1){rainVal=0;return;}
+  if(first)rainVal=Math.round(mx*(scene.wet?grand(0.35,0.9):Math.max(0,grand(-0.5,0.7))));
+  else{
+    let v=rainVal+Math.round(grand(-0.28,0.3)*mx);
+    if(grnd()<0.1)v=Math.round(grnd()*mx);          // a squall blows in, or the sky clears
+    rainVal=clamp(v,0,mx);
+  }
 }
 function pickScene(){
   if(sceneChoice!=='random'){const i=SCENES.findIndex(s=>s.id===sceneChoice);if(i>=0)return i;}
-  let i;do{i=Math.floor(Math.random()*SCENES.length);}while(i===lastScene&&SCENES.length>1);
+  const open=[];SCENES.forEach((s,i)=>{if(tierOpen(s.tier))open.push(i);});
+  let i;do{i=open[Math.floor(Math.random()*open.length)];}while(i===lastScene&&open.length>1);
   return i;
 }
-function newGame(m){
-  if(m)mode=m;
-  ['menu','over','pause','pick','arms'].forEach(id=>$(id).classList.add('hide'));
+/* o (all optional): scene index, seed, and world size {W,H,FLOOR,SIDE,EXT}. A linked match passes all three so
+   both phones build exactly the same battlefield. */
+function newGame(m,o){
+  if(m)mode=m;o=o||{};
+  OVERLAYS.forEach(id=>$(id).classList.add('hide'));
   document.body.classList.add('playing');
-  layout();pickWorld();fit();genWorld(pickScene());
+  layout();
+  if(o.world){W=o.world.W;H=o.world.H;FLOOR=o.world.FLOOR;SIDE=o.world.SIDE;EXT=o.world.EXT;}else pickWorld();
+  fit();
+  const seed=o.seed!=null?o.seed:(Math.random()*2147483647)|0;
+  genWorld(o.scene!=null?o.scene:pickScene(),seed);
+  GR.s=(seed^0x5bd1e995)|0;
   tanks=[mkTank(0),mkTank(1)];
-  cur=0;wind=newWind();projs=[];spawn=[];booms=[];parts=[];floats=[];ai=null;pause=0;shake=0;flash=0;cam.z=1;paused=false;
+  cur=0;turnNo=0;simAcc=0;wind=newWind(true);newRain(true);
+  projs=[];spawn=[];booms=[];parts=[];floats=[];ai=null;pause=0;shake=0;flash=0;cam.z=1;paused=false;
   state='aim';refreshUI();setAmb();
   showBanner(scene.name.toUpperCase(),'#fff');
   if(tanks[cur].ai)aiPlan();

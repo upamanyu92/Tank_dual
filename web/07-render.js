@@ -93,7 +93,7 @@ function drawTank(t,active){
   }
 }
 function drawProj(p){
-  const k=p.kind;
+  const k=p.kind,ox=p.ox||0,oy=p.oy||0;
   if(p.burrowing){
     ctx.lineCap='round';
     for(let i=2;i>=0;i--){
@@ -103,7 +103,7 @@ function drawProj(p){
     }
     return;
   }
-  ctx.save();ctx.translate(p.x,p.y);
+  ctx.save();ctx.translate(p.x+ox,p.y+oy);
   if(FLIPX[k]){ctx.scale(p.vx<0?-1:1,1);ctx.rotate(Math.atan2(p.vy,Math.abs(p.vx)));}
   else if(!TUMBLE[k])ctx.rotate(Math.atan2(p.vy,p.vx));
   ctx.scale(1.2,1.2);
@@ -126,9 +126,11 @@ function render(){
     ctx.globalAlpha=1;
   }
   drawSkyEvents();
+  // rain dims the whole sky, more the harder it falls
+  if(rainVal>0){ctx.fillStyle='rgba(22,30,44,'+(rainVal*0.003).toFixed(3)+')';ctx.fillRect(0,0,W,H);}
   // clouds and creatures sit between the sky and the battlefield
   worldTf(0.35);
-  if(cloudSp&&clouds.length){ctx.globalAlpha=sc.cloudA;for(const c of clouds)ctx.drawImage(cloudSp,c.x,c.y,250*c.s,100*c.s);ctx.globalAlpha=1;}
+  if(cloudSp&&clouds.length){ctx.globalAlpha=Math.min(1,sc.cloudA+rainVal*0.004);for(const c of clouds)ctx.drawImage(cloudSp,c.x,c.y,250*c.s,100*c.s);ctx.globalAlpha=1;}
   worldTf(0.6);
   drawFauna();
   // battlefield
@@ -167,15 +169,15 @@ function render(){
     ctx.stroke();
   }
   for(const tr of trees)if(tr.alive)drawTree(tr);
-  drawWeather();
+  drawWeather();drawRain();
   // aim guide
   if(isHumanTurn()){
     const t=tanks[cur],w=WEAPONS[t.weapons[t.sel]]||WEAPONS.pebble,r=t.angle*Math.PI/180,sp=speedOf(t.power,w);
-    let x=pivX(t)+Math.cos(r)*BL,y=pivY(t)-Math.sin(r)*BL,vx=Math.cos(r)*sp,vy=-Math.sin(r)*sp;
+    let x=pivX(t)+Math.cos(r)*BL,y=pivY(t)-Math.sin(r)*BL;const o={vx:Math.cos(r)*sp,vy:-Math.sin(r)*sp};
     ctx.fillStyle=w.ray==='bolt'?'#ffe08a':w.ray==='gaze'?'#9dffa8':w.hitscan?'#ff8a8a':'#fff';
     for(let i=1;i<=(w.self?0:24);i++){
       if(w.hitscan){x+=Math.cos(r)*7;y-=Math.sin(r)*7;}
-      else{vy+=GV/60;if(!w.nowind)vx+=wind/60;x+=vx/60;y+=vy/60;}
+      else{airPush(o,w,1/60,false);x+=o.vx/60;y+=o.vy/60;}
       if(i%4===0){ctx.globalAlpha=0.85-i/30;ctx.beginPath();ctx.arc(x,y,2.4,0,TAU);ctx.fill();}
     }
     ctx.globalAlpha=1;
@@ -252,13 +254,13 @@ function render(){
         ctx.strokeStyle='rgba('+col+','+(i/n*(soft?0.3:0.85)).toFixed(2)+')';ctx.lineWidth=lw*(0.4+0.6*i/n);
         ctx.beginPath();ctx.moveTo(p.trail[i*2-2],p.trail[i*2-1]);ctx.lineTo(p.trail[i*2],p.trail[i*2+1]);ctx.stroke();
       }
-      ctx.strokeStyle='rgba('+col+','+(soft?0.3:0.9)+')';ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(p.trail[n*2-2],p.trail[n*2-1]);ctx.lineTo(p.x,p.y);ctx.stroke();
+      ctx.strokeStyle='rgba('+col+','+(soft?0.3:0.9)+')';ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(p.trail[n*2-2],p.trail[n*2-1]);ctx.lineTo(p.x+(p.ox||0),p.y+(p.oy||0));ctx.stroke();
     }
-    if(p.kind==='star'){ctx.globalAlpha=0.95;ctx.drawImage(tint(STAR[p.tint%8]),p.x-10,p.y-10,20,20);continue;}
+    if(p.kind==='star'){ctx.globalAlpha=0.95;ctx.drawImage(tint(STAR[p.tint%8]),p.x+(p.ox||0)-10,p.y+(p.oy||0)-10,20,20);continue;}
     const gl=GLOW[p.kind];
     if(gl){
       const s=gl[1]*(p.kind==='skyfall'||p.kind==='meteor'||p.kind==='tesla'||p.kind==='ragnarok'||p.kind==='helios'?1+Math.sin(clock*30)*0.16:1);
-      ctx.globalAlpha=gl[2];ctx.drawImage(SP[gl[0]],p.x-s/2,p.y-s/2,s,s);
+      ctx.globalAlpha=gl[2];ctx.drawImage(SP[gl[0]],p.x+(p.ox||0)-s/2,p.y+(p.oy||0)-s/2,s,s);
     }
     if(p.stuck&&Math.sin(clock*(p.fuse<0.5?40:16))>0){ctx.globalAlpha=0.9;ctx.drawImage(SP.red,p.x-9,p.y-9,18,18);}
   }
@@ -274,6 +276,13 @@ function render(){
     ctx.font=f.sm?'700 15px system-ui,sans-serif':'800 24px system-ui,sans-serif';
     ctx.globalAlpha=clamp(1.3-f.t,0,1);ctx.lineWidth=f.sm?3:4;ctx.strokeStyle='rgba(8,12,24,.85)';ctx.strokeText(f.txt,f.x,f.y);
     ctx.fillStyle=f.col;ctx.fillText(f.txt,f.x,f.y);
+  }
+  // damage taken, shown on the tank that took it; the points go to the counter at the top
+  for(const t of tanks){
+    if(t.popT<=0)continue;
+    const txt='-'+t.pop,py=t.y-60-(1.25-t.popT)*12,grow=1+Math.max(0,t.popT-1.1)*2.2;
+    ctx.font='900 '+Math.round(27*grow)+'px system-ui,sans-serif';ctx.globalAlpha=clamp(t.popT/0.35,0,1);
+    ctx.lineWidth=5;ctx.strokeStyle='rgba(40,6,6,.9)';ctx.strokeText(txt,t.x,py);ctx.fillStyle='#ff6558';ctx.fillText(txt,t.x,py);
   }
   ctx.globalAlpha=1;
   // screen-space overlays

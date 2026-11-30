@@ -21,10 +21,10 @@ function audio(){
 /* background bed: wind by default, hiss in rain, silence in a vacuum, muffled under water */
 function setAmb(){
   if(!amb||!AC||!scene)return;
-  const on=!muted&&state!=='menu'&&!paused,rain=scene.weather==='rain';
+  const on=!muted&&state!=='menu'&&!paused,rain=rainVal/100;
   let v=0.0001,f=380+Math.abs(wind)*7;
   if(on&&scene.windMax>0)v=0.012+Math.abs(wind)/50*0.07;
-  if(on&&rain){v+=0.045;f=2600;}
+  if(on&&rain>0){v+=0.01+rain*0.055;f+=(2600-f)*Math.min(1,rain*1.4);}        // the harder it rains, the more hiss
   try{
     amb.g.gain.setTargetAtTime(v,AC.currentTime,0.6);amb.f.frequency.setTargetAtTime(f,AC.currentTime,0.6);
     muffle.frequency.setTargetAtTime(scene.under?950:20000,AC.currentTime,0.3);
@@ -177,6 +177,7 @@ const SFX={
   emp(){tone('sawtooth',1400,60,0.7,0.2);tone('sine',90,40,0.5,0.6);noise(0.4,0.3,8000,1000,'highpass');},
   quake(){tone('sine',48,26,1.3,0.9);noise(1.3,0.6,260,60);for(let i=0;i<6;i++)noise(0.08,0.2,900,300,'bandpass',2,rand(0.1,1.1));},
   voidIn(){tone('sine',260,50,1.7,0.35);tone('sine',390,70,1.7,0.18);noise(1.7,0.2,300,2400,'bandpass',2);},
+  strike(){noise(0.1,0.8,9000,1200,'highpass');tone('sawtooth',2400,120,0.25,0.25);noise(1.6,0.6,600,50,'lowpass',0.7,0.05);tone('sine',70,28,1.2,0.6,0.05);},
   thunder(){noise(1.8,0.5,500,50,'lowpass',0.7,0.25);tone('sine',70,30,1.4,0.5,0.25);noise(0.12,0.35,5000,800,'bandpass',1,0.2);},
   block(){tone('triangle',880,660,0.25,0.14);tone('triangle',1320,990,0.25,0.08);noise(0.08,0.3,6000,2000,'highpass');},
   coin(){tone('triangle',1319,1319,0.08,0.12);tone('triangle',1760,1760,0.22,0.12,0.08);},

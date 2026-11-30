@@ -9,8 +9,23 @@ let scale=1,dprCap=2,terrScale=1,terrDirty=true,slow=0;
 /* page layout: RW x RH is the landscape page, box* is the battlefield inside it, SIDE keeps tanks clear of the aim pads */
 let RW=900,RH=430,ROT=false,VW=900,boxL=0,boxT=0,boxW=900,boxH=430,SIDE=95;
 const INS={l:0,t:0,r:0,b:0};
-const rand=(a,b)=>a+Math.random()*(b-a);
-const pick=a=>a[Math.floor(Math.random()*a.length)];
+/* Three sources of chance. RNG is everyday randomness for effects; it is swapped for a seeded source while a
+   battlefield is generated, so a seed always gives the same place. GR is the gameplay stream: everything that
+   decides where a shot goes or what it does draws from it, so two linked phones play out the same turn. */
+let RNG=Math.random;
+const rand=(a,b)=>a+RNG()*(b-a);
+const pick=a=>a[Math.floor(RNG()*a.length)];
+const GR={s:1};
+function grnd(){
+  GR.s=GR.s+0x6D2B79F5|0;
+  let t=Math.imul(GR.s^GR.s>>>15,1|GR.s);t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296;
+}
+const grand=(a,b)=>a+grnd()*(b-a);
+const gpick=a=>a[Math.floor(grnd()*a.length)];
+/* the simulation always advances in steps of this size, whatever the screen's refresh rate */
+const STEP=1/60;
+let simAcc=0,turnNo=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*1.15;
 /* small seeded generator so a backdrop can be repainted identically */
@@ -38,6 +53,8 @@ let scene=null,lastScene=-1,sceneChoice='random';
 let tanks=[],cur=0,wind=0,state='menu',paused=false,mode={ai:true,k:1.1};
 /* wind is shown on a 1 to 100 scale (windVal, signed: negative blows left); WINDK turns it into the push on a shell */
 let windVal=0;const WINDK=2/3;
+/* rain, 0 to 100: it shifts between turns, drags on anything solid in flight, and above STORMY brings lightning */
+let rainVal=0,drops=[];const STORMY=50,RAIN_DRAG=0.0014,RAIN_DROP=0.25;
 let projs=[],spawn=[],booms=[],parts=[],floats=[],ai=null,pause=0,drag=false,clock=0,shake=0,flash=0,shx=0,shy=0;
 const cam={z:1};
 
