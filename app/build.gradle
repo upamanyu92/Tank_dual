@@ -11,17 +11,26 @@ def keystoreFile = rootProject.file('signing/tankduel.jks')
 
 android {
     namespace 'com.tankduel.game'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.tankduel.game'
         minSdk 23
-        targetSdk 34
+        targetSdk 36
         versionCode buildNumber
         versionName appVersion
     }
 
     signingConfigs {
+        // Optional: a separate upload key for Google Play, given through the environment (see the workflow).
+        upload {
+            if (System.getenv('UPLOAD_STORE_FILE')) {
+                storeFile file(System.getenv('UPLOAD_STORE_FILE'))
+                storePassword System.getenv('UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('UPLOAD_KEY_PASSWORD')
+            }
+        }
         sideload {
             if (keystoreFile.exists()) {
                 storeFile keystoreFile
@@ -35,7 +44,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig keystoreFile.exists() ? signingConfigs.sideload : signingConfigs.debug
+            signingConfig System.getenv('UPLOAD_STORE_FILE') ? signingConfigs.upload : (keystoreFile.exists() ? signingConfigs.sideload : signingConfigs.debug)
         }
     }
 

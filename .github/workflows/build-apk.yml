@@ -42,17 +42,40 @@ jobs:
             -storepass tankduel -keypass tankduel -alias tankduel \
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tank Duel"
 
+      # Optional: if these four repository secrets exist, the release is signed with that key instead
+      # (a separate Google Play upload key). Otherwise the cached key above signs everything.
+      - name: Use upload key from secrets
+        env:
+          UPLOAD_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_PW: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KPW: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$UPLOAD_B64" ]; then
+            mkdir -p "$RUNNER_TEMP/up"
+            echo "$UPLOAD_B64" | base64 -d > "$RUNNER_TEMP/up/upload.jks"
+            echo "UPLOAD_STORE_FILE=$RUNNER_TEMP/up/upload.jks" >> "$GITHUB_ENV"
+            echo "UPLOAD_STORE_PASSWORD=$UPLOAD_PW" >> "$GITHUB_ENV"
+            echo "UPLOAD_KEY_ALIAS=$UPLOAD_ALIAS" >> "$GITHUB_ENV"
+            echo "UPLOAD_KEY_PASSWORD=${UPLOAD_KPW:-$UPLOAD_PW}" >> "$GITHUB_ENV"
+            echo "Signing with the upload key from secrets"
+          fi
+
       - name: Assemble the game page from web/
         run: python3 tools/build_web.py
 
       - name: Build release APK
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
 
       - name: Collect and verify APK
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk dist/TankDuel.apk
+          cp app/build/outputs/bundle/release/*.aab dist/TankDuel.aab
           ls -l dist
+          jarsigner -verify -certs dist/TankDuel.aab | head -3
+          keytool -printcert -jarfile dist/TankDuel.aab | grep -E "Owner|SHA256|Valid"
+          unzip -l dist/TankDuel.aab | grep -E "base/(manifest|assets/index.html|dex)" 
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           "$BT/apksigner" verify --verbose --print-certs dist/TankDuel.apk | head -12
           "$BT/aapt2" dump badging dist/TankDuel.apk | head -8
@@ -60,7 +83,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: TankDuel-apk
-          path: dist/TankDuel.apk
+          path: |
+            dist/TankDuel.apk
+            dist/TankDuel.aab
 
       - name: Publish release
         env:
@@ -68,10 +93,10 @@ jobs:
         run: |
           # The release is named after the VERSION file. A later build of the same version replaces its APK.
           V="$(tr -d '[:space:]' < VERSION)"
-          NOTES="Download TankDuel.apk on an Android phone and open it to install. Build ${{ github.run_number }}, from commit ${{ github.sha }}."
+          NOTES="TankDuel.apk installs directly on an Android phone; TankDuel.aab is the app bundle for the Google Play Console. Build ${{ github.run_number }}, from commit ${{ github.sha }}."
           if gh release view "v$V" >/dev/null 2>&1; then
-            gh release upload "v$V" dist/TankDuel.apk --clobber
+            gh release upload "v$V" dist/TankDuel.apk dist/TankDuel.aab --clobber
             gh release edit "v$V" --notes "$NOTES"
           else
-            gh release create "v$V" dist/TankDuel.apk --target "${{ github.sha }}" --title "Tank Duel $V" --notes "$NOTES"
+            gh release create "v$V" dist/TankDuel.apk dist/TankDuel.aab --target "${{ github.sha }}" --title "Tank Duel $V" --notes "$NOTES"
           fi
