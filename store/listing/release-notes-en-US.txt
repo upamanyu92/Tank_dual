@@ -1,0 +1,6 @@
+<en-US>
+New: choose your ten weapons before every match, or leave it random.
+• Weapon loadout screen with Random and Clear, and a saved loadout you can edit from the main menu
+• Two Players: each player picks in turn
+• Built for the latest Android
+</en-US>
