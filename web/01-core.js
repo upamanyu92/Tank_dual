@@ -36,6 +36,8 @@ let faunaT=3,meteor=null,bolt=null,boltT=4,bgSeed=1;
 let scene=null,lastScene=-1,sceneChoice='random';
 /* match */
 let tanks=[],cur=0,wind=0,state='menu',paused=false,mode={ai:true,k:1.1};
+/* wind is shown on a 1 to 100 scale (windVal, signed: negative blows left); WINDK turns it into the push on a shell */
+let windVal=0;const WINDK=2/3;
 let projs=[],spawn=[],booms=[],parts=[],floats=[],ai=null,pause=0,drag=false,clock=0,shake=0,flash=0,shx=0,shy=0;
 const cam={z:1};
 

@@ -27,7 +27,7 @@ body.playing .ui{display:flex}
 .pl b{font-size:12px;font-weight:700}
 .pl .sc0{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:#fff}
 .pl small{font-size:10px;color:rgba(255,255,255,.78)}
-#h0{color:#ffb347}
+#h0{color:#ffb347}  /* follows the chosen tank paint */
 #h1{color:#5ad1c8;flex-direction:row-reverse}
 #mid{display:flex;gap:6px;align-items:center;pointer-events:auto}
 #windbox{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:10px;font-size:10px;letter-spacing:1px;color:rgba(255,255,255,.82)}
@@ -67,15 +67,24 @@ button:active:not(:disabled){filter:brightness(1.4)}
 .head button{height:34px;padding:0 14px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);font-size:13px;font-weight:700}
 .scroll{flex:1;min-height:0;overflow-y:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding-right:2px}
 .scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
-.sc{border-radius:10px;border:2px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);padding:0;overflow:hidden;display:flex;flex-direction:column;touch-action:pan-x pan-y}
+.sc{position:relative;border-radius:10px;border:2px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);padding:0;overflow:hidden;display:flex;flex-direction:column;touch-action:pan-x pan-y}
+.sc i{position:absolute;top:3px;right:5px;font-style:normal;font-size:12px;letter-spacing:1px;text-shadow:0 1px 3px #000,0 0 2px #000}
+.sc i b{color:#ffd84a;font-weight:400}
+.sc i s{color:rgba(255,255,255,.4);text-decoration:none}
+.sc u{position:absolute;top:4px;left:5px;text-decoration:none;font-size:9.5px;font-weight:800;letter-spacing:.3px;background:#ffd84a;color:#2a1a04;border-radius:5px;padding:1px 5px}
+.sech{grid-column:1 / -1;font-size:11px;letter-spacing:1.5px;color:#a9b4d0;font-weight:700;text-transform:uppercase;text-align:left;margin:6px 2px 0}
+.sech:first-child{margin-top:0}
 .sc canvas{width:100%;height:auto;display:block}
 .sc span{font-size:11px;font-weight:600;padding:4px 4px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sc.rnd{border-color:#ffb347}
+.sc.rnd{border-color:#ffb347;grid-column:1 / -1;flex-direction:row;align-items:center}
+.sc.rnd canvas{width:118px;flex:none}
+.sc.rnd span{font-size:13px;padding:0 12px}
 .arms{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;text-align:left}
 .arm{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:9px;background:rgba(255,255,255,.06)}
 .arm canvas{width:44px;height:28px;flex:none}
 .arm b{display:block;font-size:12.5px}
 .arm small{color:#a9b4d0;font-size:11px}
+.arm.used b::after{content:"  \2713";color:#9be15d}
 .card h1{margin:0;font-size:30px;letter-spacing:4px;font-weight:900}
 .card h1 span{color:#ffb347}
 .card p{margin:6px 0 12px;font-size:12.5px;color:#b9c3dd;line-height:1.45}
@@ -84,6 +93,63 @@ button:active:not(:disabled){filter:brightness(1.4)}
 .big.pri{background:rgba(255,90,77,.88);border-color:#ff8177}
 .big.full{grid-column:1 / -1;height:40px;font-size:13px}
 .tips{margin:10px 0 0;font-size:11.5px;color:#97a3c4;line-height:1.5}
+/* menu and results use two columns so they fit a short, wide screen */
+.card.menu{max-width:760px;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;text-align:left;align-items:center}
+.card.over{max-width:700px;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;text-align:left;align-items:center}
+.card.over{grid-template-rows:minmax(0,1fr)}
+.card.over h1{font-size:26px;letter-spacing:2px}
+.card.over .mcol:last-child{align-self:stretch;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;touch-action:pan-x pan-y;scrollbar-width:none}
+.card.over .mcol:last-child::-webkit-scrollbar{display:none}
+.card.over .rows{margin:auto 0}
+.mcol{min-width:0}
+.prof{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:11px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);margin-bottom:8px}
+.rk{flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(#ffd86a,#c98a1e);color:#3a2408;font-weight:900;font-size:15px;box-shadow:0 0 0 2px rgba(255,216,106,.35)}
+.pfm{flex:1;min-width:0}
+.pfl{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:12.5px;white-space:nowrap}
+.pfl span{font-size:10.5px;color:#a9b4d0;overflow:hidden;text-overflow:ellipsis}
+.xp{height:6px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden}
+.xp i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5ad1c8,#9be15d);border-radius:3px;transition:width .7s}
+.pfc{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.coin::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,#ffc83a 55%,#b9820e);margin-right:4px;vertical-align:-1px}
+.star::before{content:"\2605";color:#ffd84a;margin-right:3px}
+.big.gold{background:linear-gradient(rgba(255,200,70,.92),rgba(214,140,20,.92));border-color:#ffe08a;color:#2a1a04;font-size:12.5px}
+.big.gold:disabled{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:#a9b4d0;opacity:1}
+.stars3{font-size:26px;letter-spacing:4px;color:rgba(255,255,255,.2);margin:0 0 8px;line-height:1}
+.stars3 b{color:#ffd84a;font-weight:400}
+.rows{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 9px;border-radius:8px;background:rgba(255,255,255,.06)}
+.row b{flex:none;font-variant-numeric:tabular-nums}
+.row.hi{background:rgba(90,209,200,.16)}
+.row.tot{background:rgba(255,216,106,.18);font-weight:800}
+/* rewards hub */
+.sec{text-align:left;margin-bottom:4px}
+.sec h3{margin:8px 2px 6px;font-size:11px;letter-spacing:1.5px;color:#a9b4d0;font-weight:700;text-transform:uppercase}
+.sec:first-child h3{margin-top:0}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.day{padding:5px 2px;border-radius:8px;background:rgba(255,255,255,.06);border:1.5px solid transparent;text-align:center;font-size:10px;color:#a9b4d0;white-space:nowrap}
+.day b{display:block;font-size:13px;color:#fff}
+.day.done{opacity:.45}
+.day.now{border-color:#ffd84a;background:rgba(255,216,106,.14)}
+.mis{display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:9px;background:rgba(255,255,255,.06);margin-bottom:5px;font-size:12.5px}
+.mis .mt{flex:1;min-width:0}
+.mis small{flex:none;color:#a9b4d0;font-variant-numeric:tabular-nums}
+.mis b{flex:none}
+.mis.done{opacity:.55}
+.garage{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.skin{border-radius:10px;border:2px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);padding:6px 4px 5px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;font-weight:700;touch-action:pan-x pan-y}
+.skin canvas{width:64px;height:36px}
+.skin small{font-size:10px;font-weight:600;color:#a9b4d0}
+.skin.on{border-color:#ffd84a;background:rgba(255,216,106,.12)}
+.skin.lock canvas{opacity:.45}
+.medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.medal{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.05);opacity:.55}
+.medal.got{opacity:1;background:rgba(255,216,106,.13)}
+.medal i{flex:none;width:26px;height:26px;border-radius:50%;background:linear-gradient(#8d95a3,#4b515c);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;color:#22252d}
+.medal.got i{background:linear-gradient(#ffe08a,#c98a1e);color:#3a2408}
+.medal b{display:block;font-size:12px}
+.medal small{font-size:10.5px;color:#a9b4d0}
+.rec{font-size:12px;color:#b9c3dd;line-height:1.5;padding:0 2px 4px}
+.head .coin{font-size:14px;font-weight:800;margin-left:auto}
 .hide{display:none !important}
 /* compact controls for short landscape screens; the class is set by script from the page height */
 #root.short .rb{width:46px;height:46px;font-size:19px}
@@ -98,6 +164,11 @@ button:active:not(:disabled){filter:brightness(1.4)}
 #root.short #banner{font-size:20px}
 #root.short .card{padding:10px 14px}
 #root.short .card h1{font-size:24px}
+#root.short .card.menu,#root.short .card.over{gap:8px 14px}
+#root.short .prof{padding:5px 8px;margin-bottom:6px}
+#root.short .rk{width:30px;height:30px;font-size:14px}
+#root.short .stars3{font-size:22px;margin-bottom:6px}
+#root.short .row{padding:4px 8px}
 #root.short .card p{margin:4px 0 8px}
 #root.short .big{height:40px}
 #root.short .big.full{height:36px}
@@ -139,22 +210,33 @@ button:active:not(:disabled){filter:brightness(1.4)}
 </div><!-- /game -->
 
 <div class="overlay" id="menu">
-  <div class="card">
-    <h1>TANK <span>DUEL</span></h1>
-    <p>Turn-based artillery. Ten shots each, the ground breaks apart, and the highest score wins.<br><span id="counts"></span></p>
-    <div class="grid">
-      <button class="big pri" data-m="1.1">vs CPU · Normal</button>
-      <button class="big" data-m="2.2">vs CPU · Easy</button>
-      <button class="big" data-m="0.4">vs CPU · Hard</button>
-      <button class="big" data-m="0">2 Players</button>
-      <button class="big full" id="armsBtn">Armory · see every weapon</button>
+  <div class="card menu">
+    <div class="mcol">
+      <h1>TANK <span>DUEL</span></h1>
+      <p>Turn-based artillery. Ten shots each, the ground breaks apart, and the highest score wins.<br><span id="counts"></span></p>
+      <div class="prof">
+        <div class="rk"><b id="pfLv">1</b></div>
+        <div class="pfm"><div class="pfl"><b id="pfRank">Recruit</b><span id="pfNext"></span></div><div class="xp"><i id="pfXp"></i></div></div>
+        <div class="pfc"><span class="coin" id="pfCoins">0</span><span class="star" id="pfStars">0</span></div>
+      </div>
+      <div class="grid"><button class="big gold full" id="dailyBtn">Daily reward</button></div>
     </div>
-    <div class="tips">Drag on the battlefield to aim, then fine-tune with the angle and power buttons.<br>Each place has its own weather, wind and gravity.<span id="rotHint"></span></div>
+    <div class="mcol">
+      <div class="grid">
+        <button class="big pri full" data-m="1.1">Play vs CPU · Normal</button>
+        <button class="big" data-m="2.2">vs CPU · Easy</button>
+        <button class="big" data-m="0.4">vs CPU · Hard</button>
+        <button class="big" data-m="0">2 Players</button>
+        <button class="big" id="armsBtn">Armory</button>
+        <button class="big full" id="rewardsBtn">Rewards · missions, medals, garage</button>
+      </div>
+      <div class="tips"><span id="featTip"></span><br>Drag on the battlefield to aim. Wind runs from 1 to 100.<span id="rotHint"></span></div>
+    </div>
   </div>
 </div>
 <div class="overlay hide" id="pick">
   <div class="card wide">
-    <div class="head"><h2>Choose a battlefield <small style="font-weight:400;font-size:12px;color:#a9b4d0">· Random picks a new one every match</small></h2><button id="pickBack">Back</button></div>
+    <div class="head"><h2>Choose a battlefield <small style="font-weight:400;font-size:12px;color:#a9b4d0">· stars are earned by beating the CPU</small></h2><button id="pickBack">Back</button></div>
     <div class="scroll" id="pickScroll"><div class="scenes" id="scenes"></div></div>
   </div>
 </div>
@@ -162,6 +244,12 @@ button:active:not(:disabled){filter:brightness(1.4)}
   <div class="card wide">
     <div class="head"><h2>Armory</h2><button id="armsBack">Back</button></div>
     <div class="scroll"><div class="arms" id="armlist"></div></div>
+  </div>
+</div>
+<div class="overlay hide" id="rew">
+  <div class="card wide">
+    <div class="head"><h2>Rewards</h2><span class="coin" id="rewCoins">0</span><button id="rewBack">Back</button></div>
+    <div class="scroll" id="rewScroll"><div id="rewBody"></div></div>
   </div>
 </div>
 <div class="overlay hide" id="pause">
@@ -176,13 +264,21 @@ button:active:not(:disabled){filter:brightness(1.4)}
   </div>
 </div>
 <div class="overlay hide" id="over">
-  <div class="card">
-    <h1 id="ovT">Game over</h1>
-    <p id="ovP"></p>
-    <div class="grid">
-      <button class="big pri" id="again">Play again</button>
-      <button class="big" id="toMenu">Main menu</button>
+  <div class="card over">
+    <div class="mcol">
+      <h1 id="ovT">Game over</h1>
+      <p id="ovP"></p>
+      <div class="stars3" id="ovStars"></div>
+      <div class="prof">
+        <div class="rk"><b id="ovLv">1</b></div>
+        <div class="pfm"><div class="pfl"><b id="ovRank">Recruit</b><span id="ovXpT"></span></div><div class="xp"><i id="ovXp"></i></div></div>
+      </div>
+      <div class="grid">
+        <button class="big pri" id="again">Play again</button>
+        <button class="big" id="toMenu">Main menu</button>
+      </div>
     </div>
+    <div class="mcol"><div class="rows" id="ovR"></div></div>
   </div>
 </div>
 

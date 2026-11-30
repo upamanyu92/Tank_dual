@@ -22,9 +22,9 @@ function updateHud(){
     $('l'+i).textContent=t.weapons.length+(t.weapons.length===1?' shot':' shots');
     $('h'+i).classList.toggle('on',i===cur&&(state==='aim'||state==='fly'));
   }
-  const m=Math.abs(wind)/5;
+  const m=Math.abs(windVal);
   $('windl').textContent=scene&&scene.under?'CURRENT':'WIND';
-  $('windv').textContent=scene&&scene.windMax===0?'none':wind===0?'calm':(wind<0?'◀ '+m:m+' ▶');
+  $('windv').textContent=scene&&windCap(scene)<1?'none':m===0?'calm':(windVal<0?'◀ '+m:m+' ▶');
 }
 function aimLabels(){
   const t=tanks[cur];if(!t)return;
@@ -46,7 +46,7 @@ function refreshUI(){
   });
   if(selEl&&selEl.scrollIntoView){try{selEl.scrollIntoView({inline:'nearest',block:'nearest'});}catch(e){}}
   ['aUp','aDn','pUp','pDn','fire'].forEach(id=>{$(id).disabled=!human;});
-  $('mvl').disabled=$('mvr').disabled=!human||t.moves<=0;
+  $('mvl').disabled=$('mvr').disabled=!human||t.moves<=0||t.stone>0;
   $('mvlc').textContent=$('mvrc').textContent='MOVE '+shown.moves;
   aimLabels();
 }
@@ -59,8 +59,8 @@ function nudgeAngle(up){
 function nudgePower(d){if(!isHumanTurn())return;const t=tanks[cur];t.power=clamp(Math.round(t.power)+d,5,100);aimLabels();}
 function move(dir){
   if(!isHumanTurn())return;const t=tanks[cur];
-  if(t.moves<=0||Math.abs(t.x-t.tx)>0.5)return;
-  audio();t.moves--;t.tx=clamp(t.x+dir*36,24,W-24);SFX.engine();vib([12,30,12,30,12]);refreshUI();
+  if(t.moves<=0||t.stone>0||Math.abs(t.x-t.tx)>0.5)return;
+  audio();t.moves--;t.st.moved++;t.tx=clamp(t.x+dir*36,24,W-24);SFX.engine();vib([12,30,12,30,12]);refreshUI();
 }
 function hold(id,fn){
   const b=$(id);let iv=null,to=null;
@@ -94,12 +94,12 @@ $('snd').addEventListener('click',()=>{
 if(!canVib){haptic=false;$('hap').textContent='Haptics: n/a';$('hap').disabled=true;}
 $('hap').addEventListener('click',()=>{haptic=!haptic;$('hap').textContent='Haptics: '+(haptic?'on':'off');vib(30);});
 
-const OVERLAYS=['menu','over','pause','pick','arms'];
+const OVERLAYS=['menu','over','pause','pick','arms','rew'];
 function showOnly(id){OVERLAYS.forEach(o=>$(o).classList.toggle('hide',o!==id));}
 function toMenu(){
   state='menu';paused=false;ai=null;projs=[];spawn=[];ents=[];tanks=[];whistleStop();cam.z=1;
   document.body.classList.remove('playing');
-  showOnly('menu');setAmb();
+  updateMenu();showOnly('menu');setAmb();
 }
 /* place picker: thumbnails are painted once, the first time it opens */
 function randomThumb(){
@@ -109,29 +109,46 @@ function randomThumb(){
   x.fillStyle='#ffb347';x.font='900 84px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('?',144,68);
   return c;
 }
+const starEls={},featEls={};
 function openPicker(m){
   pending=m||mode;
   const box=$('scenes');
   if(!box.childElementCount){
     const add=(id,name,cvs,cls)=>{
-      const b=document.createElement('button');b.className='sc'+(cls?' '+cls:'');b.appendChild(cvs);
-      const s=document.createElement('span');s.textContent=name;b.appendChild(s);
+      const b=el('button','sc'+(cls?' '+cls:''));b.appendChild(cvs);b.appendChild(el('span',null,name));
+      if(id!=='random'){starEls[id]=b.appendChild(el('i'));featEls[id]=b.appendChild(el('u','hide','2× COINS'));}
       b.addEventListener('click',()=>{audio();vib(10);sceneChoice=id;newGame(pending);SFX.turn();});
       box.appendChild(b);
     };
-    add('random','Random',randomThumb(),'rnd');
-    SCENES.forEach((sc,i)=>add(sc.id,sc.name,sceneThumb(sc,i)));
+    const myth=SCENES.filter(sc=>sc.pack==='myth').length;
+    add('random','Random battlefield · a different one every match',randomThumb(),'rnd');
+    box.appendChild(el('div','sech','Myth and legend · '+myth));
+    SCENES.forEach((sc,i)=>{if(sc.pack==='myth')add(sc.id,sc.name,sceneThumb(sc,i));});
+    box.appendChild(el('div','sech','Classic · '+(SCENES.length-myth)));
+    SCENES.forEach((sc,i)=>{if(sc.pack!=='myth')add(sc.id,sc.name,sceneThumb(sc,i));});
+  }
+  // stars earned so far, and today's double-coin battlefield
+  const feat=SCENES[featuredIdx()].id;
+  for(const id in starEls){
+    const n=PROFILE.stars[id]|0,e=starEls[id];e.textContent='';
+    for(let i=0;i<3;i++)e.appendChild(el(i<n?'b':'s',null,'★'));
+    featEls[id].classList.toggle('hide',id!==feat);
   }
   showOnly('pick');
   try{$('pickScroll').scrollTop=0;}catch(e){}
 }
+const armIcons={};
 function openArms(){
-  const box=$('armlist');
-  if(!box.childElementCount)WKEYS.forEach(k=>{
-    const d=document.createElement('div');d.className='arm';d.appendChild(shellIcon(k,88,56));
-    const t=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');
-    b.textContent=WEAPONS[k].name;s.textContent=WEAPONS[k].info;t.appendChild(b);t.appendChild(s);d.appendChild(t);box.appendChild(d);
-  });
+  const box=$('armlist');box.textContent='';
+  const add=k=>{
+    const d=el('div','arm'+(PROFILE.used[k]?' used':'')),t=el('div');
+    d.appendChild(armIcons[k]||(armIcons[k]=shellIcon(k,88,56)));
+    t.appendChild(el('b',null,WEAPONS[k].name));t.appendChild(el('small',null,WEAPONS[k].info));d.appendChild(t);box.appendChild(d);
+  };
+  box.appendChild(el('div','sech','Myth and legend · '+MYTHKEYS.length));
+  MYTHKEYS.forEach(add);
+  box.appendChild(el('div','sech','Classic · '+(WKEYS.length-MYTHKEYS.length)));
+  WKEYS.forEach(k=>{if(WEAPONS[k].pack!=='myth')add(k);});
   showOnly('arms');
 }
 $('quit').addEventListener('click',()=>{vib(8);toMenu();});
@@ -139,6 +156,12 @@ $('toMenu').addEventListener('click',()=>{vib(8);toMenu();});
 $('pickBack').addEventListener('click',()=>{vib(8);toMenu();});
 $('armsBack').addEventListener('click',()=>{vib(8);toMenu();});
 $('armsBtn').addEventListener('click',()=>{audio();vib(8);openArms();});
+$('rewardsBtn').addEventListener('click',()=>{audio();vib(8);openRewards();});
+$('rewBack').addEventListener('click',()=>{vib(8);toMenu();});
+$('dailyBtn').addEventListener('click',()=>{
+  audio();const c=claimDaily();
+  if(c){SFX.coin();vib([20,40,60]);updateMenu();}
+});
 $('again').addEventListener('click',()=>{audio();vib(10);state='menu';document.body.classList.remove('playing');openPicker(mode);});
 document.querySelectorAll('#menu .big[data-m]').forEach(b=>b.addEventListener('click',()=>{
   audio();vib(10);const k=+b.dataset.m;openPicker(k>0?{ai:true,k}:{ai:false,k:1});
@@ -174,7 +197,7 @@ document.addEventListener('visibilitychange',()=>{
 /* hooks for the Android wrapper */
 window.__insets=(l,t,r,b)=>{INS.l=+l||0;INS.t=+t||0;INS.r=+r||0;INS.b=+b||0;fit();};
 window.__back=()=>{
-  if(!$('pick').classList.contains('hide')||!$('arms').classList.contains('hide')){toMenu();return 'handled';}
+  if(!$('pick').classList.contains('hide')||!$('arms').classList.contains('hide')||!$('rew').classList.contains('hide')){toMenu();return 'handled';}
   if(state==='menu')return 'exit';
   if(state==='over'){toMenu();return 'handled';}
   setPaused(!paused);return 'handled';
@@ -200,9 +223,10 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 layout();pickWorld();fit();genWorld(pickScene());
+updateMenu();
 requestAnimationFrame(frame);
 window.__game={
-  get s(){return {state,cur,tanks,projs,ents,booms:booms.length,wind,W,H,FLOOR,SIDE,rot:ROT,box:{l:boxL,t:boxT,w:boxW,h:boxH},page:{w:RW,h:RH},ground,parts,scene:scene.id,cam,trees,fires,dprCap,paused};},
+  get s(){return {state,cur,tanks,projs,ents,booms:booms.length,wind,windVal,windK:WINDK,windCap:scene?windCap(scene):0,W,H,FLOOR,SIDE,rot:ROT,box:{l:boxL,t:boxT,w:boxW,h:boxH},page:{w:RW,h:RH},ground,parts,scene:scene.id,cam,trees,fires,dprCap,paused};},
   autoAim(){
     const t=tanks[cur],e=enemyOf(t),w=WEAPONS[t.weapons[t.sel]];let best=null,bd=1e9;
     for(let a=12;a<=168;a+=2)for(let pw=14;pw<=100;pw+=2){const h=sim(t,a,pw,w);if(!h)continue;const d=Math.hypot(h.x-e.x,h.y-(e.y-12));if(d<bd){bd=d;best={a,pw};}}
@@ -214,6 +238,12 @@ window.__game={
     genWorld(i);for(const t of tanks){t.tx=t.x;t.y=gy(t.x);t.fall=0;}
     wind=newWind();cam.z=1;refreshUI();setAmb();
   },
-  setWind(v){wind=v;updateHud();},
-  choose(id){sceneChoice=id;}
+  setWind(v){windVal=Math.round(v);wind=windVal*WINDK;updateHud();},      // v is on the 1 to 100 scale, negative blows left
+  newWind(){wind=newWind();updateHud();return windVal;},
+  choose(id){sceneChoice=id;},
+  get profile(){return PROFILE;},
+  VOICE,HIT,WEAPONS,SCENES,MISSIONS,MEDALS,SKINS,
+  rewards:{settle:settleMatch,claimDaily,dailyState,todaysMissions,openRewards,updateMenu,buySkin,equipSkin,levelOf,xpFor,starTotal,featured:()=>SCENES[featuredIdx()].id,
+    reset(){PROFILE=freshProfile();COLS[0]=skinOf('amber').col;saveProfile();updateMenu();},
+    skipDays(n){dayShift+=n;updateMenu();}}
 };

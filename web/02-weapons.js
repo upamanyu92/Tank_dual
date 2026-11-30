@@ -38,25 +38,57 @@ const WEAPONS={
   twister:{name:'Twister',info:'Tornado that runs along the ground',r:8,d:28,twist:true,boom:'none'},
   emp:{name:'Shock Pulse',info:'Wide shock ring, no crater',r:130,d:26,pulse:true,boom:'emp'},
   chain:{name:'Chain Charge',info:'Five blasts march forward',r:22,d:14,chain:5,boom:'fire'},
-  jack:{name:'Jackhammer',info:'Pounds one spot four times',r:20,d:12,hop:4,boom:'pop'}
+  jack:{name:'Jackhammer',info:'Pounds one spot four times',r:20,d:12,hop:4,boom:'pop'},
+  /* myth pack: drawn from Norse, Greek, Egyptian and Arthurian legend */
+  mjolnir:{name:'Mjölnir',info:'Hammer blow that calls down lightning',r:40,d:32,thunder:130,boom:'big',pack:'myth'},
+  gungnir:{name:'Gungnir',info:'The spear that seeks its mark',r:20,d:36,homing:4.4,nowind:true,fast:1.1,boom:'pierce',pack:'myth'},
+  horn:{name:'Gjallarhorn',info:'Horn blast that hurls tanks back',r:125,d:22,pulse:true,knock:46,boom:'sonic',pack:'myth'},
+  fenrir:{name:"Fenrir's Bite",info:'Lands, then runs down its prey',r:30,d:34,runner:150,boom:'fire',pack:'myth'},
+  serpent:{name:'Jörmungandr',info:'Burrows along, erupts underneath',r:34,d:38,burrow:210,boom:'dirt',pack:'myth'},
+  surt:{name:"Surt's Flame",info:'Six fire blasts scorch a path',r:20,d:11,chain:6,chainFire:true,boom:'fire',pack:'myth'},
+  ragnarok:{name:'Ragnarök',info:'Eight burning rocks and a quake',r:24,d:13,rain:8,rainVx:110,rainGap:32,rainQuake:true,child:'rock',boom:'fire',pack:'myth'},
+  seed:{name:'Seed of Yggdrasil',info:'Raises a living hill with trees',r:54,d:10,grow:true,boom:'none',pack:'myth'},
+  keraunos:{name:'Thunderbolt',info:'Instant bolt that blasts where it lands',r:26,d:30,hitscan:true,ray:'bolt',boom:'pierce',pack:'myth'},
+  trident:{name:"Poseidon's Trident",info:'Three geysers that shove tanks',r:22,d:16,geyser:3,knock:18,boom:'water',pack:'myth'},
+  aegis:{name:'Aegis',info:'Shield: blocks the next attack and scores half of it',r:0,d:0,self:'shield',boom:'none',pack:'myth'},
+  medusa:{name:"Medusa's Gaze",info:'Turns a tank to stone: no moving, extra damage',r:12,d:22,hitscan:true,ray:'gaze',boom:'acid',pack:'myth'},
+  pandora:{name:"Pandora's Jar",info:'Spills seven surprises',r:20,d:10,fount:7,child:'*',boom:'pop',pack:'myth'},
+  greekfire:{name:'Greek Fire',info:'Three pots of clinging flame',r:12,d:5,count:3,spread:6,pool:'fire',poolN:5,poolLife:2.2,boom:'fire',pack:'myth'},
+  helios:{name:'Chariot of Helios',info:'Drops fire all along its path',r:20,d:12,dropper:0.17,child:'fireball',boom:'fire',pack:'myth'},
+  anvil:{name:"Hephaestus' Anvil",info:'Stops at the top, then plunges',r:44,d:46,plunge:true,boom:'big',pack:'myth'},
+  ra:{name:'Eye of Ra',info:'Sun beam sweeps across the ground',r:10,d:30,sweep:96,boom:'none',pack:'myth'},
+  scarab:{name:'Scarab Swarm',info:'Five beetles scuttle to the enemy',r:14,d:10,split:5,kids:['scarabkid'],kidRunner:110,boom:'pop',pack:'myth'},
+  khopesh:{name:'Khopesh',info:'Cuts through a hill and flies on',r:28,d:34,cleave:true,boom:'pop',pack:'myth'},
+  excalibur:{name:'Excalibur',info:'Strikes the earth, light races both ways',r:130,d:28,slash:true,boom:'none',pack:'myth'}
 };
 const WKEYS=Object.keys(WEAPONS);
 WKEYS.forEach(k=>{WEAPONS[k].key=k;});
+const MYTHKEYS=WKEYS.filter(k=>WEAPONS[k].pack==='myth');
 const kidOf=w=>w._kid||(w._kid={r:w.r,d:w.d,boom:w.boom,key:w.key});
+/* what Pandora's Jar can throw out */
+const PANDORA=['bomblet','fireball','star','rock','bomb','hydra3','drone','scarabkid'];
 const speedOf=(pw,w)=>(130+pw*4.5)*(w.fast||1);
 /* how many past positions to keep for a streak, per shell kind */
-const STREAK={tri:9,needle:16,hopper:7,skyfall:6,flak:5,comet:14,boomer:8,phantom:10,star:6,skipper:5,meteor:6,seeker:4};
+const STREAK={tri:9,needle:16,hopper:7,skyfall:6,flak:5,comet:14,boomer:8,phantom:10,star:6,skipper:5,meteor:6,seeker:4,
+  gungnir:14,trident:8,khopesh:7,excalibur:10,ragnarok:6,mjolnir:6};
 const STREAKCOL={needle:'90,215,255',tri:'255,212,90',skyfall:'255,80,110',hopper:'120,190,255',flak:'255,170,80',comet:'150,225,255',
-  boomer:'230,190,130',phantom:'120,255,220',skipper:'200,225,255',meteor:'255,160,60',seeker:'255,200,120'};
+  boomer:'230,190,130',phantom:'120,255,220',skipper:'200,225,255',meteor:'255,160,60',seeker:'255,200,120',
+  gungnir:'255,225,150',trident:'120,225,255',khopesh:'240,200,120',excalibur:'200,225,255',ragnarok:'255,110,60',mjolnir:'150,200,255'};
 /* additive glow drawn under a shell: [sprite, size, alpha] */
 const GLOW={tri:['glow',18,0.9],needle:['blue',24,0.9],skyfall:['red',36,0.9],hopper:['blue',20,0.35],thumper:['glow',16,0.4],
   comet:['blue',30,0.9],frost:['blue',18,0.6],fireball:['fire',22,0.95],hole:['purple',30,0.9],tesla:['blue',24,0.8],emp:['blue',20,0.7],
   phantom:['green',26,0.5],meteor:['glow',30,0.9],rock:['fire',28,0.8],orbital:['blue',16,0.8],firework:['glow',14,0.7],
   hydra:['purple',16,0.6],hydra2:['purple',12,0.6],hydra3:['purple',9,0.6],napalm:['glow',16,0.6],acid:['green',16,0.6],flak:['glow',9,0.8],
-  seeker:['glow',14,0.5],chain:['glow',12,0.6]};
+  seeker:['glow',14,0.5],chain:['glow',12,0.6],
+  mjolnir:['blue',24,0.6],gungnir:['glow',16,0.6],fenrir:['red',14,0.4],surt:['fire',28,0.9],ragnarok:['red',34,0.9],seed:['green',16,0.5],
+  trident:['blue',18,0.5],pandora:['purple',20,0.7],greekfire:['glow',14,0.6],helios:['glow',36,0.95],ra:['glow',26,0.9],
+  scarab:['blue',14,0.4],excalibur:['blue',22,0.7],anvil:['glow',12,0.35]};
+/* shells drawn mirrored when flying left, so they never turn upside down */
+const FLIPX={fenrir:1,serpent:1,scarabkid:1,helios:1};
 /* shells that tumble on their own instead of pointing along their path */
 const TUMBLE={pebble:1,hopper:1,scatter:1,wall:1,boomer:1,roller:1,grenade:1,sticky:1,skipper:1,rock:1,star:1,fireball:1,hole:1,emp:1,tesla:1,
-  frost:1,hydra:1,hydra2:1,hydra3:1,swarm:1,flak:1,twister:1,acid:1};
+  frost:1,hydra:1,hydra2:1,hydra3:1,swarm:1,flak:1,twister:1,acid:1,
+  mjolnir:1,ragnarok:1,seed:1,pandora:1,greekfire:1,anvil:1,scarab:1,khopesh:1};
 const STAR=['255,80,80','80,255,120','90,170,255','255,220,80','230,110,255','255,150,60','120,255,240','255,120,190'];
 
 /* Each shell is drawn at the origin pointing along +x. t animates, spin tumbles. */
@@ -385,6 +417,165 @@ function drawShell(c,kind,t,spin){
     c.fillStyle='#1b1d22';
     for(let i=0;i<3;i++){const x0=-7+i*3.6;c.beginPath();c.moveTo(x0,-4.4);c.lineTo(x0+1.6,-4.4);c.lineTo(x0+3.4,0);c.lineTo(x0+1.6,4.4);c.lineTo(x0,4.4);c.lineTo(x0+1.8,0);c.closePath();c.fill();}
     break;}
+  /* ----- myth pack: shapes follow the old sources (pendants, vase painting, temple reliefs) ----- */
+  case 'mjolnir':{   // Viking-age hammer: short haft with a ring, head flaring away from it
+    c.save();c.rotate(spin*0.9);
+    c.fillStyle='#6a4a2c';c.fillRect(-11,-1.5,11,3);
+    c.strokeStyle='#c9a36a';c.lineWidth=0.8;c.beginPath();for(let i=0;i<4;i++){c.moveTo(-10+i*2.4,-1.5);c.lineTo(-8.8+i*2.4,1.5);}c.stroke();
+    c.strokeStyle='#8d95a3';c.lineWidth=1;c.beginPath();c.arc(-12.3,0,1.5,0,TAU);c.stroke();
+    g=c.createLinearGradient(0,-8,0,8);g.addColorStop(0,'#e3e7ee');g.addColorStop(0.5,'#8d95a3');g.addColorStop(1,'#3d424c');
+    c.fillStyle=g;c.beginPath();c.moveTo(0,-3);c.lineTo(3,-8);c.lineTo(8,-8);c.lineTo(9.5,-5);c.lineTo(9.5,5);c.lineTo(8,8);c.lineTo(3,8);c.lineTo(0,3);c.closePath();c.fill();
+    c.strokeStyle='rgba(20,24,32,.8)';c.lineWidth=0.7;c.stroke();
+    c.strokeStyle='#ffe08a';c.lineWidth=0.8;c.beginPath();c.moveTo(4,-5);c.lineTo(7,-2.5);c.lineTo(4,0);c.lineTo(7,2.5);c.lineTo(4,5);c.stroke();
+    c.restore();break;}
+  case 'gungnir':{
+    c.fillStyle='#7a5a34';c.fillRect(-15,-0.9,21,1.8);
+    c.fillStyle='#ffd24a';c.fillRect(-4,-1.4,1.6,2.8);c.fillRect(3,-1.4,1.6,2.8);
+    g=c.createLinearGradient(0,-3.2,0,3.2);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#8d97a8');
+    c.fillStyle=g;c.beginPath();c.moveTo(16,0);c.lineTo(9,-3.2);c.lineTo(5.5,0);c.lineTo(9,3.2);c.closePath();c.fill();
+    c.strokeStyle='rgba(60,140,220,.9)';c.lineWidth=0.6;c.beginPath();c.moveTo(7,0);c.lineTo(14,0);c.stroke();
+    c.fillStyle='#22252d';c.beginPath();c.moveTo(-15,0);c.lineTo(-11,-2.6);c.lineTo(-12,0);c.lineTo(-11,2.6);c.closePath();c.fill();
+    break;}
+  case 'horn':{
+    c.save();c.rotate(Math.sin(spin)*0.2);
+    g=c.createLinearGradient(-10,0,10,0);g.addColorStop(0,'#5a3a1c');g.addColorStop(1,'#f0e2c4');
+    c.fillStyle=g;c.beginPath();c.moveTo(-12,3);c.quadraticCurveTo(-2,7,8,-1);c.lineTo(11,-6.5);c.quadraticCurveTo(2,-3.5,-12,1.6);c.closePath();c.fill();
+    c.strokeStyle='rgba(50,30,10,.8)';c.lineWidth=0.7;c.stroke();
+    c.strokeStyle='#ffd24a';c.lineWidth=1.3;c.beginPath();c.moveTo(7.2,-0.2);c.lineTo(10.6,-6);c.moveTo(-4,1.2);c.lineTo(-3.4,4.6);c.stroke();
+    {const q=(t*5)%1;c.strokeStyle='rgba(255,255,255,'+(0.8*(1-q)).toFixed(2)+')';c.lineWidth=0.7;c.beginPath();c.arc(11,-4,2+q*5,-1.1,0.5);c.stroke();}
+    c.restore();break;}
+  case 'fenrir':{    // wolf's head with the jaws open
+    c.fillStyle='#3a3f4a';
+    c.beginPath();c.moveTo(-10,-3);c.lineTo(-7,-8.5);c.lineTo(-4,-4.6);c.lineTo(3,-4.4);c.lineTo(12,-1.6);c.lineTo(5,-0.4);c.lineTo(4,1);
+    c.lineTo(10,3.4+Math.sin(t*18));c.lineTo(1,5);c.lineTo(-8,5.4);c.lineTo(-12,1);c.closePath();c.fill();
+    c.fillStyle='#22252d';c.beginPath();c.moveTo(-7,-8.5);c.lineTo(-5.4,-4.6);c.lineTo(-8.4,-4);c.closePath();c.fill();
+    c.fillStyle='#fff';c.beginPath();c.moveTo(6,-0.6);c.lineTo(7,1.2);c.lineTo(8,-0.9);c.closePath();c.fill();c.beginPath();c.moveTo(9,-1.1);c.lineTo(9.8,0.6);c.lineTo(10.8,-1.4);c.closePath();c.fill();
+    c.fillStyle='#ffd24a';c.beginPath();c.arc(1.2,-2.4,1.1,0,TAU);c.fill();
+    break;}
+  case 'serpent':{
+    c.strokeStyle='#2f7a4a';c.lineWidth=4.4;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(-14,0);
+    for(let i=1;i<=6;i++)c.lineTo(-14+i*3.6,Math.sin(t*14+i*1.1)*2.6*(1-i/8));
+    c.stroke();
+    c.strokeStyle='#8fe08a';c.lineWidth=1.2;c.setLineDash([1.6,2.4]);c.stroke();c.setLineDash([]);
+    c.fillStyle='#2f7a4a';c.beginPath();c.moveTo(6,-3.4);c.lineTo(14,-1);c.lineTo(14,1);c.lineTo(6,3.4);c.closePath();c.fill();
+    c.fillStyle='#ffe36a';c.beginPath();c.arc(9,-1.4,0.9,0,TAU);c.fill();
+    c.strokeStyle='#e23b3b';c.lineWidth=0.8;c.beginPath();c.moveTo(14,0);c.lineTo(17,-1.2);c.moveTo(14,0);c.lineTo(17,1.2);c.stroke();
+    break;}
+  case 'surt':{      // a sword that is all flame
+    c.fillStyle='#3a2a1c';c.fillRect(-14,-1.2,5,2.4);c.fillStyle='#c9a36a';c.fillRect(-9.5,-4,1.8,8);
+    g=c.createLinearGradient(-8,0,14,0);g.addColorStop(0,'#ffd24a');g.addColorStop(0.6,'#ff7a2a');g.addColorStop(1,'#fff3c9');
+    c.fillStyle=g;c.beginPath();c.moveTo(-7.7,-2.2);c.lineTo(10,-2.2);c.lineTo(15,0);c.lineTo(10,2.2);c.lineTo(-7.7,2.2);c.closePath();c.fill();
+    c.fillStyle='rgba(255,120,30,.8)';
+    for(let i=0;i<4;i++){const x0=-5+i*4.6,hh=3+Math.sin(t*22+i*1.7)*1.6;c.beginPath();c.moveTo(x0,-2.2);c.quadraticCurveTo(x0-1,-2.2-hh,x0-3.4,-2.6-hh*1.4);c.quadraticCurveTo(x0+0.6,-3.4,x0+3,-2.2);c.closePath();c.fill();}
+    break;}
+  case 'ragnarok':{  // a cracked, burning sun
+    c.save();c.rotate(spin*0.4);
+    g=c.createRadialGradient(-1.5,-1.5,0.5,0,0,7);g.addColorStop(0,'#fff3c9');g.addColorStop(0.5,'#ff8a2a');g.addColorStop(1,'#5a1408');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,6.6,0,TAU);c.fill();
+    c.strokeStyle='#1c0a06';c.lineWidth=1;c.beginPath();c.moveTo(-6,-1);c.lineTo(-2,0.5);c.lineTo(-0.5,-3);c.lineTo(2,1);c.lineTo(6,-0.5);c.moveTo(-0.5,-3);c.lineTo(1,-6);c.moveTo(2,1);c.lineTo(0.6,6);c.stroke();
+    c.restore();break;}
+  case 'seed':{
+    c.save();c.rotate(spin*0.5);
+    g=c.createRadialGradient(-1.5,-1.5,0.5,0,0,6.5);g.addColorStop(0,'#d9b98a');g.addColorStop(0.7,'#7a5a34');g.addColorStop(1,'#3a2a14');
+    c.fillStyle=g;c.beginPath();c.ellipse(0,0,6.6,4.8,0,0,TAU);c.fill();
+    c.strokeStyle='rgba(40,26,10,.7)';c.lineWidth=0.7;c.beginPath();c.moveTo(-6,0);c.quadraticCurveTo(0,-2.4,6,0);c.stroke();
+    c.strokeStyle='#5fbf4a';c.lineWidth=1.3;c.beginPath();c.moveTo(5.6,-1);c.quadraticCurveTo(9,-3,9.6,-6.4);c.stroke();
+    c.fillStyle='#7fe05a';c.beginPath();c.ellipse(10.6,-7.2,2.6,1.3,-0.7,0,TAU);c.fill();c.beginPath();c.ellipse(8,-6.6,2.2,1.1,0.9,0,TAU);c.fill();
+    c.restore();break;}
+  case 'keraunos':{  // the bolt as vase painters drew it: a grip with forked flame at both ends
+    c.strokeStyle='#fff7c9';c.lineWidth=2.2;c.lineJoin='miter';c.beginPath();c.moveTo(-14,3);c.lineTo(-4,-2.6);c.lineTo(-1,1.6);c.lineTo(14,-3.6);c.stroke();
+    c.strokeStyle='#ffd24a';c.lineWidth=1;c.beginPath();c.moveTo(-14,-2);c.lineTo(-5,1.6);c.moveTo(4,2.6);c.lineTo(13,1);c.stroke();
+    g=c.createLinearGradient(0,-3,0,3);g.addColorStop(0,'#ffe9a8');g.addColorStop(1,'#c98a1e');
+    c.fillStyle=g;c.beginPath();c.ellipse(-0.5,0,4.6,2.6,-0.25,0,TAU);c.fill();
+    break;}
+  case 'trident':{
+    c.fillStyle='#7a6a44';c.fillRect(-15,-0.9,20,1.8);
+    c.strokeStyle='#5ad1e8';c.lineWidth=1.6;c.lineCap='round';c.beginPath();
+    c.moveTo(5,-5);c.lineTo(5,5);c.moveTo(5,-5);c.lineTo(13,-5);c.moveTo(5,5);c.lineTo(13,5);c.moveTo(5,0);c.lineTo(15,0);c.stroke();
+    c.fillStyle='#eaffff';[[13,-5],[13,5],[15,0]].forEach(q=>{c.beginPath();c.moveTo(q[0]+3,q[1]);c.lineTo(q[0]-0.6,q[1]-1.8);c.lineTo(q[0]-0.6,q[1]+1.8);c.closePath();c.fill();});
+    break;}
+  case 'aegis':{     // round bronze shield: boss in the middle, rayed rim
+    g=c.createRadialGradient(-2,-2,1,0,0,8.5);g.addColorStop(0,'#ffe9a8');g.addColorStop(0.6,'#c9902e');g.addColorStop(1,'#6a4410');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,8.2,0,TAU);c.fill();
+    c.strokeStyle='#5a3a0c';c.lineWidth=0.8;c.beginPath();c.arc(0,0,8.2,0,TAU);c.stroke();c.beginPath();c.arc(0,0,5.6,0,TAU);c.stroke();
+    c.strokeStyle='#fff3c9';c.lineWidth=0.7;c.beginPath();for(let i=0;i<10;i++){const a=i/10*TAU;c.moveTo(Math.cos(a)*5.8,Math.sin(a)*5.8);c.lineTo(Math.cos(a)*7.8,Math.sin(a)*7.8);}c.stroke();
+    c.fillStyle='#fff3c9';c.beginPath();c.arc(0,0,2,0,TAU);c.fill();
+    c.strokeStyle='rgba(150,225,255,'+(0.5+0.4*Math.sin(t*8)).toFixed(2)+')';c.lineWidth=1.2;c.beginPath();c.arc(0,0,10.4,0,TAU);c.stroke();
+    break;}
+  case 'medusa':{    // a slit-pupilled eye ringed with snakes
+    c.strokeStyle='#3f9a4a';c.lineWidth=1.5;c.lineCap='round';
+    for(let i=0;i<7;i++){const a=i/7*TAU+0.3,w0=Math.sin(t*9+i*2)*0.5;c.beginPath();c.moveTo(Math.cos(a)*4.6,Math.sin(a)*4);c.quadraticCurveTo(Math.cos(a+0.5+w0)*8,Math.sin(a+0.5+w0)*7,Math.cos(a+w0*0.6)*10.5,Math.sin(a+w0*0.6)*8.6);c.stroke();}
+    c.fillStyle='#e9ffd0';c.beginPath();c.ellipse(0,0,6,4.2,0,0,TAU);c.fill();
+    c.fillStyle='#3fbf5a';c.beginPath();c.arc(0,0,3.2,0,TAU);c.fill();
+    c.fillStyle='#0c1a0c';c.beginPath();c.ellipse(0,0,0.9,2.8,0,0,TAU);c.fill();
+    break;}
+  case 'pandora':{   // the storage jar of the myth, with a key-pattern band
+    c.save();c.rotate(Math.sin(spin)*0.35);
+    g=c.createLinearGradient(-6,0,6,0);g.addColorStop(0,'#7a3a1c');g.addColorStop(0.5,'#d9824a');g.addColorStop(1,'#6a2f16');
+    c.fillStyle=g;c.beginPath();c.moveTo(-3,-6);c.quadraticCurveTo(-8.5,-2,-5,5.5);c.lineTo(-2.4,7.5);c.lineTo(2.4,7.5);c.lineTo(5,5.5);c.quadraticCurveTo(8.5,-2,3,-6);c.closePath();c.fill();
+    c.strokeStyle='#1c0e08';c.lineWidth=0.8;c.beginPath();c.moveTo(-6.4,-0.6);c.lineTo(6.4,-0.6);c.moveTo(-6,2.4);c.lineTo(6,2.4);
+    for(let i=0;i<5;i++){const x0=-5+i*2.4;c.moveTo(x0,2.2);c.lineTo(x0,0.4);c.lineTo(x0+1.4,0.4);c.lineTo(x0+1.4,1.4);}
+    c.stroke();
+    c.strokeStyle='#7a3a1c';c.lineWidth=1.3;c.beginPath();c.arc(-6.6,-2.6,2.4,1.2,4.6);c.stroke();c.beginPath();c.arc(6.6,-2.6,2.4,-1.5,1.9);c.stroke();
+    c.fillStyle='rgba(176,96,255,'+(0.5+0.5*Math.sin(t*12)).toFixed(2)+')';c.beginPath();c.ellipse(0,-6.6,3.4,1.3,0,0,TAU);c.fill();
+    c.restore();break;}
+  case 'greekfire':{ // clay fire pot with a burning rag
+    c.save();c.rotate(spin*0.5);
+    g=c.createRadialGradient(-1.4,-1,0.5,0,0.6,5.6);g.addColorStop(0,'#e0a070');g.addColorStop(1,'#6a3a1c');
+    c.fillStyle=g;c.beginPath();c.arc(0,0.8,5.2,0,TAU);c.fill();
+    c.fillStyle='#4a2a14';c.fillRect(-1.9,-6.4,3.8,2.6);
+    c.strokeStyle='rgba(30,16,8,.7)';c.lineWidth=0.7;c.beginPath();c.moveTo(-4.8,0);c.lineTo(4.8,0);c.stroke();
+    c.fillStyle='#ffb347';c.beginPath();c.moveTo(-1.6,-6.2);c.quadraticCurveTo(0,-11-Math.sin(t*25)*1.5,1.6,-6.2);c.closePath();c.fill();
+    c.fillStyle='#fff3c9';c.beginPath();c.moveTo(-0.8,-6.2);c.quadraticCurveTo(0,-8.6,0.8,-6.2);c.closePath();c.fill();
+    c.restore();break;}
+  case 'helios':{    // sun disc riding on a chariot wheel
+    c.strokeStyle='#ffd24a';c.lineWidth=1;c.beginPath();
+    for(let i=0;i<12;i++){const a=i/12*TAU+t*2,r0=6.4,r1=9+((i%2)?1.6:0);c.moveTo(-1+Math.cos(a)*r0,-1+Math.sin(a)*r0);c.lineTo(-1+Math.cos(a)*r1,-1+Math.sin(a)*r1);}
+    c.stroke();
+    g=c.createRadialGradient(-2,-2,0.5,-1,-1,6);g.addColorStop(0,'#ffffff');g.addColorStop(0.5,'#ffe36a');g.addColorStop(1,'#ff9a2a');
+    c.fillStyle=g;c.beginPath();c.arc(-1,-1,5.8,0,TAU);c.fill();
+    c.strokeStyle='#7a4a12';c.lineWidth=1.1;c.beginPath();c.arc(5,5,3.2,0,TAU);c.stroke();
+    c.lineWidth=0.6;c.beginPath();for(let i=0;i<4;i++){const a=i/4*Math.PI+t*10;c.moveTo(5-Math.cos(a)*3.2,5-Math.sin(a)*3.2);c.lineTo(5+Math.cos(a)*3.2,5+Math.sin(a)*3.2);}c.stroke();
+    c.fillStyle='#7a4a12';c.fillRect(-6,3.6,11,1.3);
+    break;}
+  case 'anvil':{
+    g=c.createLinearGradient(0,-6,0,7);g.addColorStop(0,'#8d95a3');g.addColorStop(0.4,'#3d424c');g.addColorStop(1,'#15171c');
+    c.fillStyle=g;c.beginPath();c.moveTo(-12,-6);c.lineTo(8,-6);c.lineTo(13,-4);c.lineTo(8,-2.4);c.lineTo(3.4,-2);c.lineTo(2.4,2.4);c.lineTo(7,4.4);c.lineTo(7,7);c.lineTo(-7,7);c.lineTo(-7,4.4);c.lineTo(-2.4,2.4);c.lineTo(-3.4,-2);c.lineTo(-12,-2.6);c.closePath();c.fill();
+    c.fillStyle='rgba(255,255,255,.4)';c.fillRect(-11.5,-6,19,1);
+    c.fillStyle='rgba(255,140,40,'+(0.4+0.3*Math.sin(t*10)).toFixed(2)+')';c.fillRect(-6,-7.2,9,1.2);
+    break;}
+  case 'ra':{        // winged sun disc
+    c.fillStyle='#2f8fb8';
+    [-1,1].forEach(s=>{c.beginPath();c.moveTo(0,s*3);c.quadraticCurveTo(-3,s*8,-12,s*11);c.lineTo(-9,s*6.4);c.lineTo(-13,s*6);c.lineTo(-8.6,s*3.2);c.closePath();c.fill();});
+    c.strokeStyle='#ffd24a';c.lineWidth=0.7;c.beginPath();[-1,1].forEach(s=>{c.moveTo(-2,s*4.6);c.lineTo(-10,s*9.4);c.moveTo(-3,s*3.6);c.lineTo(-11,s*6.2);});c.stroke();
+    g=c.createRadialGradient(0,-1,0.5,1,0,5);g.addColorStop(0,'#fff3c9');g.addColorStop(0.6,'#ff9a2a');g.addColorStop(1,'#c9441a');
+    c.fillStyle=g;c.beginPath();c.arc(1,0,4.6,0,TAU);c.fill();
+    c.strokeStyle='#ffd24a';c.lineWidth=0.9;c.stroke();
+    break;}
+  case 'scarab':case 'scarabkid':{
+    const s=kind==='scarab'?1:0.55;
+    c.save();c.scale(s,s);if(kind==='scarab')c.rotate(spin*0.3);
+    c.strokeStyle='#1c2a3a';c.lineWidth=1.2;c.lineCap='round';c.beginPath();
+    for(let i=-1;i<=1;i++){const k=Math.sin(t*30+i*2)*1.2;c.moveTo(i*3.4,-4);c.lineTo(i*4.6+k,-8);c.moveTo(i*3.4,4);c.lineTo(i*4.6-k,8);}
+    c.stroke();
+    g=c.createRadialGradient(-2,-2,0.5,0,0,8);g.addColorStop(0,'#7ff0e0');g.addColorStop(0.5,'#1f7a9a');g.addColorStop(1,'#0c2a4a');
+    c.fillStyle=g;c.beginPath();c.ellipse(-1,0,7,5,0,0,TAU);c.fill();
+    c.strokeStyle='rgba(8,20,40,.8)';c.lineWidth=0.7;c.beginPath();c.moveTo(-8,0);c.lineTo(3,0);c.moveTo(3,-4.4);c.lineTo(3,4.4);c.stroke();
+    c.fillStyle='#0c2a4a';c.beginPath();c.ellipse(7,0,2.6,3.4,0,0,TAU);c.fill();
+    c.fillStyle='#ffd24a';c.beginPath();c.arc(-1.5,-2,1,0,TAU);c.fill();
+    c.restore();break;}
+  case 'khopesh':{   // Egyptian sickle-sword: straight near the hilt, then a deep outward curve
+    c.save();c.rotate(spin*1.6);
+    c.fillStyle='#5a3a1c';c.fillRect(-12,-1.3,6,2.6);c.fillStyle='#ffd24a';c.fillRect(-6.6,-2.4,1.4,4.8);
+    c.strokeStyle='#c9902e';c.lineWidth=2.6;c.lineCap='round';c.beginPath();c.moveTo(-5,0);c.lineTo(1,0);c.quadraticCurveTo(9,0.6,10.5,-7);c.stroke();
+    c.strokeStyle='#ffe9a8';c.lineWidth=0.8;c.beginPath();c.moveTo(1.4,1);c.quadraticCurveTo(10,1.8,11.6,-6.6);c.stroke();
+    c.restore();break;}
+  case 'excalibur':{
+    c.fillStyle='#3a4a8a';c.fillRect(-13,-1.2,5,2.4);c.fillStyle='#ffd24a';c.beginPath();c.arc(-13.6,0,1.7,0,TAU);c.fill();c.fillRect(-8.4,-4.6,1.8,9.2);
+    g=c.createLinearGradient(0,-2,0,2);g.addColorStop(0,'#ffffff');g.addColorStop(0.5,'#cfe6ff');g.addColorStop(1,'#7f9fd0');
+    c.fillStyle=g;c.beginPath();c.moveTo(-6.6,-1.9);c.lineTo(11,-1.5);c.lineTo(15.5,0);c.lineTo(11,1.5);c.lineTo(-6.6,1.9);c.closePath();c.fill();
+    c.strokeStyle='rgba(90,130,200,.8)';c.lineWidth=0.5;c.beginPath();c.moveTo(-6,0);c.lineTo(12,0);c.stroke();
+    break;}
   }
 }
 
@@ -425,6 +616,23 @@ function shellTrail(p){
     case 'hole':if(Math.random()<0.7)P({type:'puff',img:tint('170,90,255'),x:bx,y:by,size:5,grow:14,a:0.4,life:rand(0.3,0.6)});break;
     case 'twister':steam(0.8,5,18,0.35);break;
     case 'chain':spark(1,5,35);break;
-    case 'sticky':case 'grenade':case 'roller':case 'skipper':case 'boomer':case 'hopper':case 'tri':case 'flak':case 'drone':break;
+    case 'mjolnir':spark(0.9,2,60);break;
+    case 'gungnir':case 'ra':spark(0.6,5,28);break;
+    case 'horn':
+      p.ringT+=1;
+      if(p.ringT>=6){p.ringT=0;P({type:'ring',x:p.x,y:p.y,size:3,grow:44,a:0.45,life:0.35,rot:Math.atan2(p.vy,p.vx),col:'#ffe9a8'});}
+      break;
+    case 'fenrir':smoke(0.5,4,14,0.4);break;
+    case 'serpent':if(Math.random()<0.4)P({type:'debris',x:bx,y:by,vx:rand(-20,20),vy:rand(0,40),grav:G,size:rand(1.6,2.8),col:'#2f7a4a',life:1,blob:1});break;
+    case 'surt':case 'helios':P({type:'fire',sp:'fire',x:bx,y:by,vx:rand(-12,12),vy:rand(-12,12),size:rand(10,16),life:rand(0.18,0.34)});smoke(0.3,4,16,0.3);break;
+    case 'ragnarok':flame();spark(1,0,50);smoke(0.6,5,20,0.4);break;
+    case 'seed':if(Math.random()<0.5)P({type:'debris',x:bx,y:by,vx:rand(-20,20),vy:rand(-10,30),grav:60,drag:1.5,size:rand(2,3),col:'#5fbf4a',life:1,windy:1});break;
+    case 'trident':if(Math.random()<0.6)P({type:'debris',x:bx,y:by,vx:rand(-20,20),vy:rand(0,40),grav:G,size:rand(1.6,2.8),col:'#9fe8ff',life:0.9,blob:1});break;
+    case 'pandora':spark(0.7,4,40);break;
+    case 'greekfire':if(Math.random()<0.6)P({type:'fire',sp:'fire',x:bx,y:by,vx:rand(-8,8),vy:rand(-8,8),size:rand(5,9),life:rand(0.15,0.3)});break;
+    case 'anvil':if(p.plunged)spark(1,0,60);else steam(0.3,3,10,0.25);break;
+    case 'scarab':spark(0.3,3,30);break;
+    case 'excalibur':spark(0.7,2,30);break;
+    case 'sticky':case 'grenade':case 'roller':case 'skipper':case 'boomer':case 'hopper':case 'tri':case 'flak':case 'drone':case 'khopesh':case 'scarabkid':break;
   }
 }

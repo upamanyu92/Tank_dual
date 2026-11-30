@@ -68,8 +68,8 @@ function shapeTerrain(sh){
   }
   for(let x=0;x<=W;x++)ground[x]=clamp(raw[x],H*0.42,FLOOR-36);
 }
-function mkTree(x,fixed){
-  const kind=pick(scene.flora),m=FLORA[kind];
+function mkTree(x,fixed,kind){
+  kind=kind||pick(scene.flora);const m=FLORA[kind];
   return {x,h:rand(m.h[0],m.h[1]),kind,ph:rand(0,6.3),alive:true,burn:0,char:false,fixed:!!fixed,ci:(Math.random()*3)|0};
 }
 function genWorld(idx){
@@ -200,9 +200,17 @@ function mkTank(i){
   for(let k=pool.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1)),t=pool[k];pool[k]=pool[j];pool[j]=t;}
   return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:COLS[i],face:i?-1:1,
     name:i?(mode.ai?'CPU':'Player 2'):(mode.ai?'You':'Player 1'),
-    weapons:pool.slice(0,10),sel:0,moves:4,ai:i===1&&mode.ai,score:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5)};
+    weapons:pool.slice(0,10),sel:0,moves:4,ai:i===1&&mode.ai,score:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
+    shield:0,shieldHit:0,stone:0,st:{shots:0,hits:0,maxHit:0,self:0,blocked:0,moved:0,myth:0,used:{}}};
 }
-function newWind(){return Math.round(rand(-scene.windMax,scene.windMax))*5;}
+/* strongest wind a battlefield can have, on the 1 to 100 scale; 0 means there is no air to move */
+const windCap=sc=>Math.min(100,Math.round(sc.windMax*7.5));
+function newWind(){
+  const mx=windCap(scene);
+  if(mx<1){windVal=0;return 0;}
+  windVal=Math.min(mx,1+Math.floor(Math.pow(Math.random(),1.25)*mx))*(Math.random()<0.5?-1:1);
+  return windVal*WINDK;
+}
 function pickScene(){
   if(sceneChoice!=='random'){const i=SCENES.findIndex(s=>s.id===sceneChoice);if(i>=0)return i;}
   let i;do{i=Math.floor(Math.random()*SCENES.length);}while(i===lastScene&&SCENES.length>1);
