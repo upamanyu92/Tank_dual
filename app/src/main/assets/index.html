@@ -151,6 +151,11 @@ button:active:not(:disabled){filter:brightness(1.4)}
 .arm canvas{width:44px;height:28px;flex:none}
 .arm b{display:block;font-size:12.5px}
 .arm small{color:#a9b4d0;font-size:11px}
+.ldbtns{display:flex;gap:6px;flex:none}
+.head .ldbtns button.pri{background:var(--acc);color:#101828;border-color:transparent}
+.arm.pk{position:relative;border:2px solid transparent;text-align:left;color:inherit;font:inherit;width:100%}
+.arm.pk.on{border-color:var(--acc);background:rgba(var(--accr),.20)}
+.arm .ordn{position:absolute;right:6px;top:4px;font-style:normal;font-weight:800;font-size:13px;color:var(--acc)}
 .arm.used b::after{content:"  \2713";color:#9be15d}
 .arm em{display:block;font-style:normal;font-size:10px;font-weight:700;margin-top:1px;color:#cfd8ee}
 .arm em.beam{color:#8fd8ff}.arm em.heavy{color:#ffb48a}.arm em.cluster{color:#ffe08a}.arm em.rocket{color:#ffa3b8}
@@ -360,7 +365,8 @@ button:active:not(:disabled){filter:brightness(1.4)}
         <button class="big" data-m="0">2 Players</button>
         <button class="big" id="btBtn">Bluetooth</button>
         <button class="big" id="armsBtn">Armory</button>
-        <button class="big" id="rewardsBtn">Rewards</button>
+        <button class="big" id="ldBtn">My loadout</button>
+        <button class="big full" id="rewardsBtn">Rewards</button>
       </div>
       <div class="tips"><span id="featTip"></span><span id="rotHint"></span></div>
     </div>
@@ -376,6 +382,13 @@ button:active:not(:disabled){filter:brightness(1.4)}
   <div class="card wide">
     <div class="head"><h2>Armory</h2><button id="armsBack">Back</button></div>
     <div class="scroll"><div class="arms" id="armlist"></div></div>
+  </div>
+</div>
+<div class="overlay hide" id="load">
+  <div class="card wide">
+    <div class="head"><h2><span id="ldTitle">Choose your weapons</span> <small id="ldCount" style="font-weight:700;color:#ffb347"></small> <small id="ldNote" style="font-weight:400;font-size:12px;color:#a9b4d0"></small></h2>
+      <span class="ldbtns"><button id="ldBack">Back</button><button id="ldRand">Random</button><button id="ldClear">Clear</button><button class="pri" id="ldGo">Start</button></span></div>
+    <div class="scroll" id="ldScroll"><div class="arms" id="ldlist"></div></div>
   </div>
 </div>
 <div class="overlay hide" id="rew">
@@ -3023,6 +3036,12 @@ function addDirt(cx,cy,r){
   }
 }
 
+/* the chosen weapons first, in the order picked, then the shuffled rest up to ten */
+function fillLoadout(chosen,pool){
+  const out=chosen.slice(0,LOAD_N);
+  for(const k of pool){if(out.length>=LOAD_N)break;if(out.indexOf(k)<0)out.push(k);}
+  return out;
+}
 function mkTank(i){
   const x=Math.round((i?W-grand(SIDE,SIDE+95):grand(SIDE,SIDE+95))*16)/16;
   const pool=WKEYS.slice();
@@ -3030,7 +3049,7 @@ function mkTank(i){
   const mine=mode.net?i===NET.me:i===0;
   return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:mode.net?NET.cols[i]:COLS[i],face:i?-1:1,
     name:mode.net?(mine?'You':'Rival'):i?(mode.ai?'CPU':'Player 2'):(mode.ai?'You':'Player 1'),
-    weapons:pool.slice(0,10),sel:0,moves:4,ai:i===1&&mode.ai,score:0,shown:0,pop:0,popT:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
+    weapons:fillLoadout(loadoutFor(i),pool),sel:0,moves:4,ai:i===1&&mode.ai,score:0,shown:0,pop:0,popT:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
     shield:0,shieldHit:0,stone:0,web:0,air:null,airRot:0,gain:0,gainT:0,gainC:'',st:{shots:0,hits:0,maxHit:0,dealt:0,self:0,blocked:0,moved:0,myth:0,used:{}}};
 }
 /* Weather moves between turns. Wind (1 to 100, see windCap for each place's ceiling) usually drifts from where
@@ -5179,7 +5198,7 @@ function netOpen(role,peer){
   NET.last=NET.pingT=performance.now();
   SFX.turn();vib([20,40,20]);
   if(role==='guest'){
-    {const g=ctlGeom(RW,RH);netSend({t:'hello',v:PROTO,rw:RW,rh:RH,cs:Math.ceil(g.side),cb:Math.ceil(g.bar),col:COLS[0]});}
+    {const g=ctlGeom(RW,RH);netSend({t:'hello',v:PROTO,rw:RW,rh:RH,cs:Math.ceil(g.side),cb:Math.ceil(g.bar),col:COLS[0],lo:LO.a});}
     btView('wait');$('btStatus').textContent='Connected to '+NET.peer+'. Waiting for the host to choose a battlefield.';
   }else $('btStatus').textContent='Connected to '+NET.peer+'. Setting up.';
 }
@@ -5191,7 +5210,7 @@ function netRecv(line){
     case 'hello':
       if(NET.role!=='host')break;
       if(m.v!==PROTO){netSend({t:'bye',why:'version'});netClosed('version');break;}
-      NET.guest={rw:+m.rw||RW,rh:+m.rh||RH,cs:+m.cs||0,cb:+m.cb||0,col:String(m.col||'')};
+      NET.guest={rw:+m.rw||RW,rh:+m.rh||RH,cs:+m.cs||0,cb:+m.cb||0,col:String(m.col||''),lo:cleanLo(m.lo)};
       openPicker({ai:false,net:true,k:1});
       break;
     case 'start':{
@@ -5527,6 +5546,91 @@ $('ctlBtn').addEventListener('click',()=>{audio();vib(8);openCtl('menu');});
 $('ctlBtn2').addEventListener('click',()=>{audio();vib(8);openCtl('pause');});
 $('ctlBack').addEventListener('click',()=>{vib(8);closeCtl();});
 $('ctlReset').addEventListener('click',()=>{audio();vib(10);CTL=Object.assign({},CTL_DEF);saveCtl();if(state==='menu')relayout();else applyControls();buildCtlOpts();renderPreview();});
+/* ---------- weapon loadout: choose your ten shots before a match ---------- */
+const LOAD_N=10;
+function cleanLo(l){
+  const s=[];
+  (Array.isArray(l)?l:[]).forEach(k=>{if(typeof k==='string'&&WEAPONS[k]&&s.indexOf(k)<0&&s.length<LOAD_N)s.push(k);});
+  return s;
+}
+const LO=(()=>{
+  try{const o=JSON.parse(localStorage.getItem('tankduel.loadout.v1')||'{}');return {a:cleanLo(o.a),b:cleanLo(o.b)};}
+  catch(e){return {a:[],b:[]};}
+})();
+function saveLo(){try{localStorage.setItem('tankduel.loadout.v1',JSON.stringify(LO));}catch(e){}}
+/* The weapons a tank is asked to carry. Anything not chosen is filled at random by mkTank, and the CPU always draws at random. */
+function loadoutFor(i){
+  if(mode.net)return i===NET.me?LO.a:cleanLo(NET.guest&&NET.guest.lo);
+  if(i===1&&mode.ai)return [];
+  return i===0?LO.a:LO.b;
+}
+
+let ldKey='a',ldSel=[],ldDone=null,ldBack=null;
+const ldCards={};
+function ldRender(){
+  const n=ldSel.length;
+  $('ldCount').textContent=n+' / '+LOAD_N;
+  for(const k of WKEYS){
+    const c=ldCards[k];if(!c)continue;
+    const at=ldSel.indexOf(k);
+    c.d.classList.toggle('on',at>=0);
+    c.n.textContent=at>=0?String(at+1):'';
+  }
+  $('ldGo').textContent=ldDone&&ldDone.save?'Save':'Start';
+  $('ldNote').textContent=n>=LOAD_N?'full: tap a weapon to take it out'
+    :n===0?'tap weapons to pick up to '+LOAD_N+'; leave it empty for a random set'
+    :(LOAD_N-n)+' more, or start now and the rest are random';
+}
+function ldBuild(){
+  const box=$('ldlist');
+  if(box.childElementCount)return;
+  const add=k=>{
+    const w=WEAPONS[k],c=CLASSES[w.cls],d=el('button','arm pk');
+    d.appendChild(armIcons[k]||(armIcons[k]=shellIcon(k,88,56)));
+    const t=el('div');
+    t.appendChild(el('b',null,w.name));t.appendChild(el('small',null,w.info));
+    t.appendChild(el('em','cls '+w.cls,c.name+(w.pts?' · up to '+w.pts+' pts':'')));
+    d.appendChild(t);
+    const n=el('i','ordn');d.appendChild(n);
+    d.addEventListener('click',()=>{
+      audio();
+      const at=ldSel.indexOf(k);
+      if(at>=0){ldSel.splice(at,1);SFX.tick();vib(8);}
+      else if(ldSel.length>=LOAD_N){SFX.beep();vib(20);}
+      else{ldSel.push(k);SFX.tick();vib(8);}
+      ldRender();
+    });
+    ldCards[k]={d,n};box.appendChild(d);
+  };
+  box.appendChild(el('div','sech','Heroes · '+HEROKEYS.length));
+  HEROKEYS.forEach(add);
+  box.appendChild(el('div','sech','Myth and legend · '+MYTHKEYS.length));
+  MYTHKEYS.forEach(add);
+  box.appendChild(el('div','sech','Classic · '+(WKEYS.length-MYTHKEYS.length-HEROKEYS.length)));
+  WKEYS.forEach(k=>{if(!WEAPONS[k].pack)add(k);});
+}
+/* key 'a' is the player (or Player 1), 'b' is Player 2. done runs after Start; back runs after Back. */
+function openLoadout(key,title,done,back,save){
+  ldBuild();
+  ldKey=key;ldSel=LO[key].slice();ldDone=done;ldDone.save=!!save;ldBack=back;
+  $('ldTitle').textContent=title;
+  ldRender();
+  showOnly('load');
+  try{$('ldScroll').scrollTop=0;}catch(e){}
+}
+$('ldRand').addEventListener('click',()=>{
+  audio();vib(10);SFX.tick();
+  const p=WKEYS.slice();
+  for(let i=p.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)),t=p[i];p[i]=p[j];p[j]=t;}
+  ldSel=p.slice(0,LOAD_N);ldRender();
+});
+$('ldClear').addEventListener('click',()=>{audio();vib(8);ldSel=[];ldRender();});
+$('ldGo').addEventListener('click',()=>{
+  audio();vib(12);
+  LO[ldKey]=ldSel.slice();saveLo();
+  const f=ldDone;if(f)f();
+});
+$('ldBack').addEventListener('click',()=>{vib(8);if(ldBack)ldBack();});
 /* ---------- interface, menus, main loop ---------- */
 /* true when the person holding this phone may act: their turn, nothing paused, and in a linked match their own tank */
 function isHumanTurn(){
@@ -5657,7 +5761,7 @@ $('snd').addEventListener('click',()=>{
 if(!canVib){haptic=false;$('hap').textContent='Haptics: n/a';$('hap').disabled=true;}
 $('hap').addEventListener('click',()=>{haptic=!haptic;$('hap').textContent='Haptics: '+(haptic?'on':'off');vib(30);});
 
-const OVERLAYS=['menu','over','pause','pick','arms','rew','bt','prof','lost','ctl'];
+const OVERLAYS=['menu','over','pause','pick','arms','rew','bt','prof','lost','ctl','load'];
 function showOnly(id){OVERLAYS.forEach(o=>$(o).classList.toggle('hide',o!==id));}
 function toMenu(){
   if(NET.on||NET.want)netLeave();
@@ -5678,8 +5782,12 @@ function randomThumb(){
 /* place picker: grouped by difficulty tier; thumbnails are painted once, the first time it opens */
 const cardEls={},tierHeads={};
 function startAt(id){
-  if(pending&&pending.net){netStart(id);SFX.turn();return;}
-  sceneChoice=id;newGame(pending);SFX.turn();
+  if(pending&&pending.net){const m=pending;openLoadout('a','Choose your weapons',()=>{netStart(id);SFX.turn();},()=>openPicker(m));return;}
+  sceneChoice=id;
+  const m=pending,again=()=>openPicker(m);
+  const go=()=>{newGame(m);SFX.turn();};
+  if(m.ai)openLoadout('a','Choose your weapons',go,again);
+  else openLoadout('a','Player 1 · choose weapons',()=>openLoadout('b','Player 2 · choose weapons',go,again),again);
 }
 function openPicker(m){
   pending=m||mode;
@@ -5747,6 +5855,7 @@ $('armsBtn').addEventListener('click',()=>{audio();vib(8);openArms();});
 $('rewardsBtn').addEventListener('click',()=>{audio();vib(8);openRewards();});
 $('rewBack').addEventListener('click',()=>{vib(8);toMenu();});
 $('profBtn').addEventListener('click',()=>{audio();vib(8);openProfile();});
+$('ldBtn').addEventListener('click',()=>{audio();vib(8);openLoadout('a','My weapon loadout',toMenu,toMenu,true);});
 $('profBack').addEventListener('click',()=>{vib(8);toMenu();});
 $('dailyBtn').addEventListener('click',()=>{
   audio();const c=claimDaily();
@@ -5829,7 +5938,7 @@ window.__game={
     for(let a=12;a<=168;a+=2)for(let pw=14;pw<=100;pw+=2){const h=sim(t,a,pw,w);if(!h)continue;const d=Math.hypot(h.x-e.x,h.y-(e.y-12));if(d<bd){bd=d;best={a,pw};}}
     if(best){t.angle=best.a;t.power=best.pw;}aimLabels();
   },
-  newGame,update,simStep,fire,render,WKEYS,scenes:SCENES.map(s=>s.id),openPicker,openArms,openProfile,openBt,CLASSES,TIERS,sim,airPush,
+  newGame,update,simStep,fire,render,WKEYS,scenes:SCENES.map(s=>s.id),openPicker,openArms,openLoadout,LO,loadoutFor,ldState:()=>ldSel,openProfile,openBt,CLASSES,TIERS,sim,airPush,
   setRain(v){rainVal=clamp(Math.round(v),0,100);updateHud();setAmb();},
   PK,PTS,ptsOf,PR:Object.keys(PR),renderSound:(kind,k)=>renderRec(kind==='hit'?HIT[k]:VOICE[k]),
   ctl:{get:()=>JSON.parse(JSON.stringify(CTL)),set(o){CTL=Object.assign({},CTL_DEF,o);saveCtl();if(state==='menu')relayout();else applyControls();},geom:()=>CG,open:openCtl,close:closeCtl,reset(){CTL=Object.assign({},CTL_DEF);saveCtl();relayout();}},

@@ -223,6 +223,12 @@ function addDirt(cx,cy,r){
   }
 }
 
+/* the chosen weapons first, in the order picked, then the shuffled rest up to ten */
+function fillLoadout(chosen,pool){
+  const out=chosen.slice(0,LOAD_N);
+  for(const k of pool){if(out.length>=LOAD_N)break;if(out.indexOf(k)<0)out.push(k);}
+  return out;
+}
 function mkTank(i){
   const x=Math.round((i?W-grand(SIDE,SIDE+95):grand(SIDE,SIDE+95))*16)/16;
   const pool=WKEYS.slice();
@@ -230,7 +236,7 @@ function mkTank(i){
   const mine=mode.net?i===NET.me:i===0;
   return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:mode.net?NET.cols[i]:COLS[i],face:i?-1:1,
     name:mode.net?(mine?'You':'Rival'):i?(mode.ai?'CPU':'Player 2'):(mode.ai?'You':'Player 1'),
-    weapons:pool.slice(0,10),sel:0,moves:4,ai:i===1&&mode.ai,score:0,shown:0,pop:0,popT:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
+    weapons:fillLoadout(loadoutFor(i),pool),sel:0,moves:4,ai:i===1&&mode.ai,score:0,shown:0,pop:0,popT:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
     shield:0,shieldHit:0,stone:0,web:0,air:null,airRot:0,gain:0,gainT:0,gainC:'',st:{shots:0,hits:0,maxHit:0,dealt:0,self:0,blocked:0,moved:0,myth:0,used:{}}};
 }
 /* Weather moves between turns. Wind (1 to 100, see windCap for each place's ceiling) usually drifts from where

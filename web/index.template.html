@@ -151,6 +151,11 @@ button:active:not(:disabled){filter:brightness(1.4)}
 .arm canvas{width:44px;height:28px;flex:none}
 .arm b{display:block;font-size:12.5px}
 .arm small{color:#a9b4d0;font-size:11px}
+.ldbtns{display:flex;gap:6px;flex:none}
+.head .ldbtns button.pri{background:var(--acc);color:#101828;border-color:transparent}
+.arm.pk{position:relative;border:2px solid transparent;text-align:left;color:inherit;font:inherit;width:100%}
+.arm.pk.on{border-color:var(--acc);background:rgba(var(--accr),.20)}
+.arm .ordn{position:absolute;right:6px;top:4px;font-style:normal;font-weight:800;font-size:13px;color:var(--acc)}
 .arm.used b::after{content:"  \2713";color:#9be15d}
 .arm em{display:block;font-style:normal;font-size:10px;font-weight:700;margin-top:1px;color:#cfd8ee}
 .arm em.beam{color:#8fd8ff}.arm em.heavy{color:#ffb48a}.arm em.cluster{color:#ffe08a}.arm em.rocket{color:#ffa3b8}
@@ -360,7 +365,8 @@ button:active:not(:disabled){filter:brightness(1.4)}
         <button class="big" data-m="0">2 Players</button>
         <button class="big" id="btBtn">Bluetooth</button>
         <button class="big" id="armsBtn">Armory</button>
-        <button class="big" id="rewardsBtn">Rewards</button>
+        <button class="big" id="ldBtn">My loadout</button>
+        <button class="big full" id="rewardsBtn">Rewards</button>
       </div>
       <div class="tips"><span id="featTip"></span><span id="rotHint"></span></div>
     </div>
@@ -376,6 +382,13 @@ button:active:not(:disabled){filter:brightness(1.4)}
   <div class="card wide">
     <div class="head"><h2>Armory</h2><button id="armsBack">Back</button></div>
     <div class="scroll"><div class="arms" id="armlist"></div></div>
+  </div>
+</div>
+<div class="overlay hide" id="load">
+  <div class="card wide">
+    <div class="head"><h2><span id="ldTitle">Choose your weapons</span> <small id="ldCount" style="font-weight:700;color:#ffb347"></small> <small id="ldNote" style="font-weight:400;font-size:12px;color:#a9b4d0"></small></h2>
+      <span class="ldbtns"><button id="ldBack">Back</button><button id="ldRand">Random</button><button id="ldClear">Clear</button><button class="pri" id="ldGo">Start</button></span></div>
+    <div class="scroll" id="ldScroll"><div class="arms" id="ldlist"></div></div>
   </div>
 </div>
 <div class="overlay hide" id="rew">

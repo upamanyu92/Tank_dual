@@ -128,7 +128,7 @@ $('snd').addEventListener('click',()=>{
 if(!canVib){haptic=false;$('hap').textContent='Haptics: n/a';$('hap').disabled=true;}
 $('hap').addEventListener('click',()=>{haptic=!haptic;$('hap').textContent='Haptics: '+(haptic?'on':'off');vib(30);});
 
-const OVERLAYS=['menu','over','pause','pick','arms','rew','bt','prof','lost','ctl'];
+const OVERLAYS=['menu','over','pause','pick','arms','rew','bt','prof','lost','ctl','load'];
 function showOnly(id){OVERLAYS.forEach(o=>$(o).classList.toggle('hide',o!==id));}
 function toMenu(){
   if(NET.on||NET.want)netLeave();
@@ -149,8 +149,12 @@ function randomThumb(){
 /* place picker: grouped by difficulty tier; thumbnails are painted once, the first time it opens */
 const cardEls={},tierHeads={};
 function startAt(id){
-  if(pending&&pending.net){netStart(id);SFX.turn();return;}
-  sceneChoice=id;newGame(pending);SFX.turn();
+  if(pending&&pending.net){const m=pending;openLoadout('a','Choose your weapons',()=>{netStart(id);SFX.turn();},()=>openPicker(m));return;}
+  sceneChoice=id;
+  const m=pending,again=()=>openPicker(m);
+  const go=()=>{newGame(m);SFX.turn();};
+  if(m.ai)openLoadout('a','Choose your weapons',go,again);
+  else openLoadout('a','Player 1 · choose weapons',()=>openLoadout('b','Player 2 · choose weapons',go,again),again);
 }
 function openPicker(m){
   pending=m||mode;
@@ -218,6 +222,7 @@ $('armsBtn').addEventListener('click',()=>{audio();vib(8);openArms();});
 $('rewardsBtn').addEventListener('click',()=>{audio();vib(8);openRewards();});
 $('rewBack').addEventListener('click',()=>{vib(8);toMenu();});
 $('profBtn').addEventListener('click',()=>{audio();vib(8);openProfile();});
+$('ldBtn').addEventListener('click',()=>{audio();vib(8);openLoadout('a','My weapon loadout',toMenu,toMenu,true);});
 $('profBack').addEventListener('click',()=>{vib(8);toMenu();});
 $('dailyBtn').addEventListener('click',()=>{
   audio();const c=claimDaily();
@@ -300,7 +305,7 @@ window.__game={
     for(let a=12;a<=168;a+=2)for(let pw=14;pw<=100;pw+=2){const h=sim(t,a,pw,w);if(!h)continue;const d=Math.hypot(h.x-e.x,h.y-(e.y-12));if(d<bd){bd=d;best={a,pw};}}
     if(best){t.angle=best.a;t.power=best.pw;}aimLabels();
   },
-  newGame,update,simStep,fire,render,WKEYS,scenes:SCENES.map(s=>s.id),openPicker,openArms,openProfile,openBt,CLASSES,TIERS,sim,airPush,
+  newGame,update,simStep,fire,render,WKEYS,scenes:SCENES.map(s=>s.id),openPicker,openArms,openLoadout,LO,loadoutFor,ldState:()=>ldSel,openProfile,openBt,CLASSES,TIERS,sim,airPush,
   setRain(v){rainVal=clamp(Math.round(v),0,100);updateHud();setAmb();},
   PK,PTS,ptsOf,PR:Object.keys(PR),renderSound:(kind,k)=>renderRec(kind==='hit'?HIT[k]:VOICE[k]),
   ctl:{get:()=>JSON.parse(JSON.stringify(CTL)),set(o){CTL=Object.assign({},CTL_DEF,o);saveCtl();if(state==='menu')relayout();else applyControls();},geom:()=>CG,open:openCtl,close:closeCtl,reset(){CTL=Object.assign({},CTL_DEF);saveCtl();relayout();}},

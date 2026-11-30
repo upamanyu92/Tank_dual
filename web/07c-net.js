@@ -66,7 +66,7 @@ function netOpen(role,peer){
   NET.last=NET.pingT=performance.now();
   SFX.turn();vib([20,40,20]);
   if(role==='guest'){
-    {const g=ctlGeom(RW,RH);netSend({t:'hello',v:PROTO,rw:RW,rh:RH,cs:Math.ceil(g.side),cb:Math.ceil(g.bar),col:COLS[0]});}
+    {const g=ctlGeom(RW,RH);netSend({t:'hello',v:PROTO,rw:RW,rh:RH,cs:Math.ceil(g.side),cb:Math.ceil(g.bar),col:COLS[0],lo:LO.a});}
     btView('wait');$('btStatus').textContent='Connected to '+NET.peer+'. Waiting for the host to choose a battlefield.';
   }else $('btStatus').textContent='Connected to '+NET.peer+'. Setting up.';
 }
@@ -78,7 +78,7 @@ function netRecv(line){
     case 'hello':
       if(NET.role!=='host')break;
       if(m.v!==PROTO){netSend({t:'bye',why:'version'});netClosed('version');break;}
-      NET.guest={rw:+m.rw||RW,rh:+m.rh||RH,cs:+m.cs||0,cb:+m.cb||0,col:String(m.col||'')};
+      NET.guest={rw:+m.rw||RW,rh:+m.rh||RH,cs:+m.cs||0,cb:+m.cb||0,col:String(m.col||''),lo:cleanLo(m.lo)};
       openPicker({ai:false,net:true,k:1});
       break;
     case 'start':{

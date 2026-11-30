@@ -59,6 +59,10 @@ Every hit is worth 1 to 500 points, set per weapon in `PTS`: light shells 20–3
 
 Angle and power are set with touch sliders; the − and + at each end nudge by one, and dragging on the battlefield still aims. The Controls & HUD screen (main menu, and the in-match menu) changes the layout (side-docked, swapped hands, both on the left or right, bottom compact, or custom, by dragging the sliders in the live preview), the size (70–130%), opacity (20–100%), accent colour and design (Tactical, Glass, Neon, Arcade). Settings are saved on the phone. Custom positions stay near the edges, and the battlefield is sized so that no layout covers a tank or playable ground.
 
+## Weapon loadout
+
+After you pick a battlefield, a loadout screen lets you choose the ten weapons you will carry, from all 68. Tap to add or remove (they are fired from the list in the order you picked), Random fills ten, Clear empties the list, and Start begins the match. Empty slots are filled at random, so leaving it blank gives the old random set. In a two-player game each player chooses in turn, and the CPU always draws at random. "My loadout" on the main menu saves a loadout without starting a match, and the choice is remembered on the phone. Over Bluetooth each phone brings its own saved loadout: the host picks theirs after choosing the battlefield, and the guest's is sent when it joins.
+
 ## Weapon classes and damage
 
 Every weapon belongs to one of eight classes, and each class deals damage its own way and answers the weather its own way (`CLASSES` in `02-weapons.js`). Heavy weapons do full damage across a wide core and always clip anything inside the blast; cluster weapons make many small hits that fall away sharply; crawlers do full damage on contact; energy weapons are close to all-or-nothing; burners hit lightly and keep burning; tactical weapons hit lightly and leave an effect. The Armory shows each weapon's class and its top damage.
