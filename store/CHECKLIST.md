@@ -5,7 +5,7 @@ Everything in this folder is ready to upload. What is *not* done, because only y
 ## What is in the package
 | Path | What it is |
 |---|---|
-| `release/TankDuel.aab` | The signed app bundle for Play Console (version 1.3.1, versionCode 8, targets Android 16 / API 36, minSdk 23) |
+| `release/TankDuel.aab` | The signed app bundle for Play Console (version 1.3.2, targets Android 16 / API 36, minSdk 24) |
 | `release/TankDuel.apk` | Same build as a phone-installable APK for your own testing |
 | `graphics/` | 512 px icon, 1024×500 feature graphic, 8 phone, 5 7-inch tablet and 8 10-inch tablet screenshots |
 | `listing/` | Title, short and full description, release notes, listing table |
