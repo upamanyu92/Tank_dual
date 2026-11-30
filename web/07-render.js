@@ -4,80 +4,89 @@ function worldTf(par){
   ctx.setTransform(scale,0,0,scale,0,0);
   ctx.translate(W/2+shx*par,H+shy*par);ctx.scale(z,z);ctx.translate(-W/2,-H);
 }
-function wheel(x,y,r,rot){
-  ctx.fillStyle='#1b1d24';ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
-  ctx.strokeStyle='#6f7687';ctx.lineWidth=0.9;ctx.stroke();
-  ctx.fillStyle='#8a91a3';ctx.beginPath();ctx.arc(x,y,r*0.32,0,TAU);ctx.fill();
-  ctx.strokeStyle='rgba(140,146,160,.7)';ctx.beginPath();
-  ctx.moveTo(x-Math.cos(rot)*r*0.8,y-Math.sin(rot)*r*0.8);ctx.lineTo(x+Math.cos(rot)*r*0.8,y+Math.sin(rot)*r*0.8);ctx.stroke();
+/* The tank: a low, sloped composite hull on articulated tracks, a wedge turret and a long barrel with coil
+   rings, with faint energy accents. Drawn facing +x in its own units (pivot 24 up, barrel 30 long); callers
+   scale by TS. o: {aim (radians, measured against the hull), recoil 0..1, wheel phase, dmg, night, stone, face} */
+const GLOWC='110,243,255';
+function paintTank(c,col,o){
+  const k=(o.recoil||0)*6,wp=o.wheel||0;
+  // barrel first, so the turret covers its root
+  c.save();c.translate(0,-24);c.rotate(-o.aim);
+  let g=c.createLinearGradient(0,-3,0,3);g.addColorStop(0,'#c9d0da');g.addColorStop(0.5,'#5f6672');g.addColorStop(1,'#23272f');
+  c.fillStyle=g;c.fillRect(2-k,-1.9,28,3.8);
+  c.fillStyle='#3a3f49';c.fillRect(2-k,-2.8,10,5.6);
+  c.fillStyle='#1a1d23';c.fillRect(25.5-k,-2.6,4.8,5.2);c.fillStyle='#4a505c';c.fillRect(26.6-k,-2.6,1,5.2);c.fillRect(28.4-k,-2.6,1,5.2);
+  c.strokeStyle='rgba('+GLOWC+',.75)';c.lineWidth=0.8;c.beginPath();c.moveTo(15-k,-1.9);c.lineTo(15-k,1.9);c.moveTo(19-k,-1.9);c.lineTo(19-k,1.9);c.stroke();
+  c.fillStyle='rgba(255,255,255,.28)';c.fillRect(2-k,-1.9,28,0.9);
+  c.restore();
+  c.save();c.scale(o.face||1,1);
+  // tracks
+  c.beginPath();c.moveTo(-24,0);c.lineTo(22,0);c.quadraticCurveTo(29,-1,29,-6);c.lineTo(25,-11);c.lineTo(-25,-11);c.lineTo(-29,-6);c.quadraticCurveTo(-29,-1,-24,0);c.closePath();
+  g=c.createLinearGradient(0,-11,0,0);g.addColorStop(0,'#3b3f48');g.addColorStop(1,'#0b0c10');c.fillStyle=g;c.fill();
+  c.strokeStyle='#050608';c.lineWidth=0.9;c.stroke();
+  const off=((wp%3.4)+3.4)%3.4;
+  c.strokeStyle='rgba(140,148,162,.5)';c.lineWidth=0.9;c.beginPath();
+  for(let x=-23+off;x<22;x+=3.4){c.moveTo(x,-0.4);c.lineTo(x,0.9);}
+  c.stroke();
+  [[-24,-5.6,3.6],[24,-5.6,3.6]].concat([-16,-8,0,8,16].map(x=>[x,-4.4,2.9])).forEach(q=>{
+    c.fillStyle='#16181d';c.beginPath();c.arc(q[0],q[1],q[2],0,TAU);c.fill();
+    c.fillStyle='#6f7685';c.beginPath();c.arc(q[0],q[1],q[2]*0.42,0,TAU);c.fill();
+    c.strokeStyle='rgba(150,156,170,.6)';c.lineWidth=0.6;c.beginPath();c.moveTo(q[0]-Math.cos(wp)*q[2]*0.8,q[1]-Math.sin(wp)*q[2]*0.8);c.lineTo(q[0]+Math.cos(wp)*q[2]*0.8,q[1]+Math.sin(wp)*q[2]*0.8);c.stroke();
+  });
+  // side skirt over the top run of the track, with a thin energy strip
+  c.fillStyle=shade(col,-0.55);c.beginPath();c.moveTo(-27,-8.6);c.lineTo(25.5,-8.6);c.lineTo(28.5,-12.6);c.lineTo(-24.5,-13.6);c.closePath();c.fill();
+  c.strokeStyle='rgba(0,0,0,.45)';c.lineWidth=0.6;c.beginPath();[-14,-2,10].forEach(x=>{c.moveTo(x,-13.2);c.lineTo(x-0.8,-8.6);});c.stroke();
+  c.strokeStyle='rgba('+GLOWC+',.55)';c.lineWidth=0.9;c.beginPath();c.moveTo(-18,-10.4);c.lineTo(14,-10.4);c.stroke();
+  // hull: sloped glacis, a crease line, rear vents
+  g=c.createLinearGradient(0,-21,0,-12);g.addColorStop(0,shade(col,0.26));g.addColorStop(0.5,shade(col,-0.12));g.addColorStop(1,shade(col,-0.48));
+  c.fillStyle=g;c.beginPath();c.moveTo(-26.5,-12.6);c.lineTo(-22.5,-19.6);c.lineTo(10,-21.2);c.lineTo(27.5,-14.6);c.lineTo(28.5,-12.6);c.closePath();c.fill();
+  c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=0.8;c.stroke();
+  c.fillStyle=shade(col,0.4);c.beginPath();c.moveTo(10,-21.2);c.lineTo(27.5,-14.6);c.lineTo(25,-14.6);c.lineTo(9.5,-20.2);c.closePath();c.fill();
+  c.strokeStyle='rgba(0,0,0,.28)';c.lineWidth=0.6;c.beginPath();c.moveTo(-21,-16.4);c.lineTo(23,-15.2);c.moveTo(-6,-20.4);c.lineTo(-7,-16.1);c.stroke();
+  for(let i=0;i<3;i++){const x=-21+i*3;c.fillStyle='rgba('+GLOWC+',.32)';c.fillRect(x-0.2,-19,1.9,4.4);c.fillStyle='#14161b';c.fillRect(x+0.4,-18.6,0.9,3.6);}
+  c.fillStyle=o.night?'#fff6c9':'#d9e6f2';c.beginPath();c.moveTo(26,-14.2);c.lineTo(28,-13.2);c.lineTo(26,-13);c.closePath();c.fill();
+  // low wedge turret with a sensor block
+  g=c.createLinearGradient(0,-29,0,-20);g.addColorStop(0,shade(col,0.34));g.addColorStop(0.55,shade(col,-0.08));g.addColorStop(1,shade(col,-0.45));
+  c.fillStyle=g;c.beginPath();c.moveTo(-14,-20);c.lineTo(-12.5,-25.8);c.lineTo(-2,-28.6);c.lineTo(9,-28.2);c.lineTo(16.5,-23.6);c.lineTo(13,-20);c.closePath();c.fill();
+  c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=0.8;c.stroke();
+  c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=0.7;c.beginPath();c.moveTo(-11.5,-25.9);c.lineTo(-2,-28.2);c.lineTo(8.6,-27.8);c.stroke();
+  c.fillStyle=shade(col,-0.5);c.fillRect(-9,-31.2,5.6,3);
+  c.fillStyle='rgba('+GLOWC+',.95)';c.fillRect(-4.6,-30.6,1.4,1.6);
+  c.fillStyle=shade(col,-0.62);c.beginPath();c.arc(0,-24,3,0,TAU);c.fill();c.fillStyle='rgba(255,255,255,.25)';c.beginPath();c.arc(-0.8,-24.8,1,0,TAU);c.fill();
+  if(o.dmg>40){
+    c.fillStyle='rgba(14,10,8,'+Math.min(0.62,o.dmg/210).toFixed(2)+')';
+    c.beginPath();c.ellipse(-6,-17,6,2.4,0.3,0,TAU);c.fill();c.beginPath();c.ellipse(14,-15.5,5,2,-0.4,0,TAU);c.fill();c.beginPath();c.ellipse(2,-25.5,4.6,2,0.1,0,TAU);c.fill();
+  }
+  if(o.stone){
+    c.strokeStyle='rgba(30,30,36,.6)';c.lineWidth=0.8;c.beginPath();
+    c.moveTo(-18,-19);c.lineTo(-12,-15.5);c.lineTo(-14,-12.5);c.moveTo(6,-20);c.lineTo(10,-15);c.lineTo(18,-13.5);c.moveTo(-2,-28);c.lineTo(1,-24);c.lineTo(-3,-21);c.stroke();
+  }
+  c.restore();
 }
 function drawTank(t,active){
-  const rot=t.tilt+t.rock,col=t.stone>0?'#8d8f98':t.col;
+  const rot=t.tilt+t.rock+(t.airRot||0),col=t.stone>0?'#8d8f98':t.col;
+  if(t.air){const gyx=gy(t.x),k=clamp(1-(gyx-t.y)/220,0.25,1);ctx.fillStyle='rgba(0,0,0,'+(0.32*k).toFixed(2)+')';ctx.beginPath();ctx.ellipse(t.x,gyx+1,24*k,3.6*k,0,0,TAU);ctx.fill();}
   ctx.save();
   ctx.translate(t.x+(t.hit>0?rand(-1.5,1.5):0),t.y);
   ctx.rotate(rot);
-  ctx.fillStyle='rgba(0,0,0,.38)';ctx.beginPath();ctx.ellipse(0,1.5,28,4.5,0,0,TAU);ctx.fill();
-  // barrel keeps its world angle
-  ctx.save();
-  ctx.translate(0,-PV);ctx.rotate(-rot-t.angle*Math.PI/180);
-  const k=t.recoil*6;
-  let g=ctx.createLinearGradient(0,-3,0,3);g.addColorStop(0,'#bcc2cd');g.addColorStop(0.5,'#666c78');g.addColorStop(1,'#2a2e37');
-  ctx.fillStyle=g;ctx.fillRect(3-k,-2.4,BL-8,4.8);
-  ctx.fillStyle='#4a505c';ctx.fillRect(13-k,-3,6,6);
-  ctx.fillStyle='#22252d';ctx.fillRect(BL-6-k,-3.7,6,7.4);
-  ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(3-k,-2.4,BL-3,1.1);
-  ctx.restore();
-  ctx.scale(t.face,1);
-  // tracks
-  g=ctx.createLinearGradient(0,-11,0,1);g.addColorStop(0,'#3d404a');g.addColorStop(1,'#0c0d11');
-  ctx.fillStyle=g;rrp(ctx,-26,-11,52,12,6);ctx.fill();
-  ctx.strokeStyle='#050608';ctx.lineWidth=1;ctx.stroke();
-  const off=((t.x*t.face*0.9)%4+4)%4,wr=t.x*t.face*0.25;
-  ctx.strokeStyle='rgba(130,135,150,.55)';ctx.lineWidth=1;ctx.beginPath();
-  for(let x=-22+off;x<23;x+=4){ctx.moveTo(x,-0.3);ctx.lineTo(x,1);ctx.moveTo(x,-11);ctx.lineTo(x,-9.8);}
-  ctx.stroke();
-  wheel(-20,-5.2,4,wr);wheel(20,-5.4,4.3,wr);
-  for(let i=-11;i<=11;i+=7.3)wheel(i,-4.2,3.5,wr);
-  // hull
-  ctx.fillStyle=shade(col,-0.62);ctx.beginPath();ctx.moveTo(-25,-10.5);ctx.lineTo(-23,-14);ctx.lineTo(25,-14);ctx.lineTo(27,-10.5);ctx.closePath();ctx.fill();
-  g=ctx.createLinearGradient(0,-21,0,-12);g.addColorStop(0,shade(col,0.22));g.addColorStop(0.5,shade(col,-0.18));g.addColorStop(1,shade(col,-0.5));
-  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-25,-13);ctx.lineTo(-22,-20);ctx.lineTo(13,-20);ctx.lineTo(28,-13.5);ctx.lineTo(28,-12);ctx.lineTo(-25,-12);ctx.closePath();ctx.fill();
-  ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=0.9;ctx.stroke();
-  ctx.strokeStyle='rgba(255,255,255,.38)';ctx.beginPath();ctx.moveTo(-21.5,-19.5);ctx.lineTo(12.5,-19.5);ctx.stroke();
-  ctx.fillStyle='rgba(0,0,0,.17)';
-  ctx.beginPath();ctx.ellipse(-12,-16,5,2.2,0.2,0,TAU);ctx.fill();ctx.beginPath();ctx.ellipse(7,-15.5,6,2,-0.2,0,TAU);ctx.fill();
-  ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=0.8;ctx.beginPath();
-  for(let x=-21;x<=-15;x+=2){ctx.moveTo(x,-18.5);ctx.lineTo(x,-14.5);}
-  ctx.stroke();
-  ctx.fillStyle='#2a2d35';ctx.fillRect(-27.5,-16,3.6,2.8);
-  ctx.fillStyle=scene.night?'#fff6c9':'#d9dde6';ctx.beginPath();ctx.arc(23,-14.6,1.3,0,TAU);ctx.fill();
-  // turret
-  g=ctx.createLinearGradient(0,-31,0,-20);g.addColorStop(0,shade(col,0.34));g.addColorStop(0.55,shade(col,-0.12));g.addColorStop(1,shade(col,-0.48));
-  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-12,-20);ctx.lineTo(-13.5,-26);ctx.lineTo(-8,-30.5);ctx.lineTo(5,-30.5);ctx.lineTo(13.5,-25);ctx.lineTo(12.5,-20);ctx.closePath();ctx.fill();
-  ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=0.9;ctx.stroke();
-  ctx.strokeStyle='rgba(255,255,255,.42)';ctx.beginPath();ctx.moveTo(-7.5,-29.9);ctx.lineTo(4.6,-29.9);ctx.stroke();
-  ctx.fillStyle=shade(col,-0.42);rrp(ctx,-7,-32.8,8,2.6,1.2);ctx.fill();
-  ctx.fillStyle='#2d313a';ctx.beginPath();ctx.arc(0,-PV,3.6,0,TAU);ctx.fill();
-  ctx.fillStyle='#6a7080';ctx.beginPath();ctx.arc(0,-PV,1.4,0,TAU);ctx.fill();
-  if(t.stone>0){
-    // cracks across the petrified hull
-    ctx.strokeStyle='rgba(30,30,36,.6)';ctx.lineWidth=0.8;ctx.beginPath();
-    ctx.moveTo(-18,-20);ctx.lineTo(-12,-16);ctx.lineTo(-14,-12);ctx.moveTo(6,-20);ctx.lineTo(10,-15);ctx.lineTo(18,-13);ctx.moveTo(-2,-30);ctx.lineTo(1,-25);ctx.lineTo(-3,-21);ctx.stroke();
-  }
-  // battle damage
-  if(t.dmg>40){
-    ctx.fillStyle='rgba(14,10,8,'+Math.min(0.62,t.dmg/210).toFixed(2)+')';
-    ctx.beginPath();ctx.ellipse(-6,-17,6,2.6,0.3,0,TAU);ctx.fill();
-    ctx.beginPath();ctx.ellipse(13,-15,5,2.2,-0.4,0,TAU);ctx.fill();
-    ctx.beginPath();ctx.ellipse(2,-26,5,2.4,0.1,0,TAU);ctx.fill();
-  }
+  if(!t.air){ctx.fillStyle='rgba(0,0,0,.36)';ctx.beginPath();ctx.ellipse(0,1.2,24,3.8,0,0,TAU);ctx.fill();}
+  ctx.scale(TS,TS);
+  paintTank(ctx,col,{aim:rot+t.angle*Math.PI/180,recoil:t.recoil,wheel:t.x*t.face*0.3,dmg:t.dmg,night:scene.night,stone:t.stone>0,face:t.face});
   // antenna and pennant
-  const sw=Math.sin(clock*3+t.x)*0.9,wd=(wind>=0?1:-1)*t.face;
-  ctx.strokeStyle='rgba(20,20,25,.9)';ctx.lineWidth=0.8;ctx.beginPath();ctx.moveTo(-9,-28);ctx.lineTo(-11+sw,-45);ctx.stroke();
-  ctx.fillStyle=t.col;ctx.beginPath();ctx.moveTo(-11+sw,-45);ctx.lineTo(-11+sw+wd*7,-43.4+Math.sin(clock*9)*0.8);ctx.lineTo(-11+sw,-41.6);ctx.closePath();ctx.fill();
+  const sw=Math.sin(clock*3+t.x)*0.9,wd=wind>=0?1:-1;
+  ctx.scale(t.face,1);
+  ctx.strokeStyle='rgba(20,20,25,.9)';ctx.lineWidth=0.8;ctx.beginPath();ctx.moveTo(-10,-27);ctx.lineTo(-12+sw,-42);ctx.stroke();
+  ctx.fillStyle=t.col;ctx.beginPath();ctx.moveTo(-12+sw,-42);ctx.lineTo(-12+sw+wd*t.face*6.5,-40.6+Math.sin(clock*9)*0.8);ctx.lineTo(-12+sw,-39);ctx.closePath();ctx.fill();
+  if(t.web>0){
+    // pinned under strands of web
+    ctx.strokeStyle='rgba(240,244,250,.85)';ctx.lineWidth=0.9;ctx.beginPath();
+    for(let i=-3;i<=3;i++){ctx.moveTo(i*8,2);ctx.quadraticCurveTo(i*5,-18,i*2.4,-30);}
+    for(let r=1;r<=3;r++){ctx.moveTo(-26+r*2,-r*8+2);ctx.quadraticCurveTo(0,-r*9-4,26-r*2,-r*8+2);}
+    ctx.stroke();
+  }
   ctx.restore();
   if(t.shield){
-    const cy=t.y-13,r=37,hitK=Math.max(0,t.shieldHit)/0.5,pu=0.5+0.5*Math.sin(clock*4);
+    const cy=t.y-11,r=32,hitK=Math.max(0,t.shieldHit)/0.5,pu=0.5+0.5*Math.sin(clock*4);
     ctx.save();ctx.globalCompositeOperation='lighter';
     const sg=ctx.createRadialGradient(t.x,cy,r*0.55,t.x,cy,r);sg.addColorStop(0,'rgba(255,215,120,0)');sg.addColorStop(1,'rgba(255,215,120,'+(0.16+hitK*0.4).toFixed(2)+')');
     ctx.fillStyle=sg;ctx.beginPath();ctx.arc(t.x,cy,r,Math.PI,TAU);ctx.lineTo(t.x+r,t.y+2);ctx.lineTo(t.x-r,t.y+2);ctx.closePath();ctx.fill();
@@ -89,7 +98,7 @@ function drawTank(t,active){
   }
   if(active){
     const b=Math.sin(clock*5)*3;ctx.fillStyle=t.col;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=1;
-    ctx.beginPath();ctx.moveTo(t.x-7,t.y-68+b);ctx.lineTo(t.x+7,t.y-68+b);ctx.lineTo(t.x,t.y-57+b);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(t.x-6,t.y-60+b);ctx.lineTo(t.x+6,t.y-60+b);ctx.lineTo(t.x,t.y-50+b);ctx.closePath();ctx.fill();ctx.stroke();
   }
 }
 function drawProj(p){
@@ -215,7 +224,7 @@ function render(){
     const s=tr.kind==='lamp'?34:tr.h*1.5,gx=tr.x+(tr.kind==='lamp'?7:0),gyy=gy(tr.x)-tr.h*m.g;
     ctx.globalAlpha=0.5+0.12*Math.sin(clock*3+tr.ph);ctx.drawImage(tint(sc.glowRGB[tr.ci%3]),gx-s/2,gyy-s/2,s,s);
   }
-  if(sc.night)for(const t of tanks){ctx.globalAlpha=0.7;ctx.drawImage(SP.glow,t.x+t.face*23-9,t.y-15-9,18,18);}
+  if(sc.night)for(const t of tanks){ctx.globalAlpha=0.7;ctx.drawImage(SP.glow,t.x+t.face*23-8,t.y-12-8,16,16);}
   ctx.globalAlpha=1;
   for(const e of ents)if(e.g)e.g();
   for(const b of booms){
@@ -280,9 +289,17 @@ function render(){
   // damage taken, shown on the tank that took it; the points go to the counter at the top
   for(const t of tanks){
     if(t.popT<=0)continue;
-    const txt='-'+t.pop,py=t.y-60-(1.25-t.popT)*12,grow=1+Math.max(0,t.popT-1.1)*2.2;
+    const txt='-'+t.pop,py=t.y-56-(1.25-t.popT)*12,grow=1+Math.max(0,t.popT-1.1)*2.2;
     ctx.font='900 '+Math.round(27*grow)+'px system-ui,sans-serif';ctx.globalAlpha=clamp(t.popT/0.35,0,1);
     ctx.lineWidth=5;ctx.strokeStyle='rgba(40,6,6,.9)';ctx.strokeText(txt,t.x,py);ctx.fillStyle='#ff6558';ctx.fillText(txt,t.x,py);
+  }
+  // the points that hit was worth: smaller, in the scorer's colour, above the damage
+  ctx.lineJoin='round';
+  for(const t of tanks){
+    if(!(t.gainT>0)||!t.gain)continue;
+    const py=t.y-94-(1.35-t.gainT)*16;
+    ctx.font='800 15px system-ui,sans-serif';ctx.globalAlpha=clamp(t.gainT/0.4,0,1);
+    const txt='+'+t.gain;ctx.lineWidth=4;ctx.strokeStyle='rgba(6,10,20,.92)';ctx.strokeText(txt,t.x,py);ctx.fillStyle=t.gainC||'#fff';ctx.fillText(txt,t.x,py);
   }
   ctx.globalAlpha=1;
   // screen-space overlays

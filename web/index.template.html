@@ -39,24 +39,76 @@ body.playing .ui{display:flex}
 #rainbox.storm b{color:#ffe36a}
 #rainbox.storm .drop{background:#ffe36a}
 #pauseBtn{width:36px;height:30px;border-radius:9px;font-size:12px;font-weight:800;letter-spacing:1px}
-.pad{position:absolute;top:50%;transform:translateY(-52%);flex-direction:column;align-items:center;gap:6px}
-#padA{left:calc(8px + var(--sal))}
-#padP{right:calc(8px + var(--sar))}
-.rb{width:54px;height:54px;border-radius:50%;font-size:22px;line-height:1;touch-action:none}
-.val{width:60px;padding:3px 0 4px;border-radius:10px;text-align:center;line-height:1.1}
-.val small{display:block;font-size:9px;letter-spacing:1px;color:rgba(255,255,255,.78)}
-.val b{font-size:17px;font-variant-numeric:tabular-nums}
-#bar{position:absolute;left:calc(8px + var(--sal));right:calc(8px + var(--sar));bottom:calc(6px + var(--sab));height:50px;gap:6px;align-items:stretch}
-.sq{width:54px;border-radius:12px;font-size:17px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-.sq small{font-size:9px;letter-spacing:.5px;color:rgba(255,255,255,.82)}
-#weapons{flex:1;min-width:0;display:flex;gap:5px;align-items:center;padding:4px;border-radius:12px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
-#weapons::-webkit-scrollbar{display:none}
-.wp{flex:none;height:40px;display:flex;align-items:center;gap:5px;padding:0 9px 0 4px;border-radius:9px;background:rgba(255,255,255,.08);
-  border:1.5px solid transparent;font-size:11px;font-weight:600;white-space:nowrap}
-.wp canvas{width:34px;height:22px}
-.wp.sel{border-color:var(--pc);background:rgba(255,255,255,.26)}
-#fire{width:112px;border-radius:12px;border:1px solid rgba(255,190,180,.7);background:linear-gradient(rgba(255,96,80,.78),rgba(206,44,32,.78));
-  font-size:17px;font-weight:800;letter-spacing:2px;box-shadow:0 1px 8px rgba(0,0,0,.3)}
+/* ---- aiming sliders and the action bar. Everything is class-based so the settings preview can reuse it.
+   --cs: size, --ps: slider size (the same, or smaller where the screen is too short), --co: opacity,
+   --acc/--accr: accent colour. Positions are set by script. ---- */
+#root,#pv{--cs:1;--ps:1;--co:.92;--acc:#7ed957;--accr:126,217,87;--tl:150px}
+.pad{position:absolute;left:0;top:0;flex-direction:column;align-items:center;gap:calc(5px*var(--ps));opacity:var(--co)}
+.pad.hz{flex-direction:row}
+.sl{display:flex;flex-direction:column;align-items:center;gap:calc(3px*var(--ps));touch-action:none}
+.pad.hz .sl{flex-direction:row-reverse}
+.fz{width:calc(44px*var(--ps));height:calc(30px*var(--ps));font-size:calc(19px*var(--ps));font-weight:700;line-height:1;touch-action:none;border-radius:9px;
+  background:rgba(10,16,32,.5);border:1px solid rgba(255,255,255,.3)}
+.pad.hz .fz{width:calc(34px*var(--ps));height:calc(40px*var(--ps))}
+.tr{position:relative;width:calc(44px*var(--ps));height:var(--tl);touch-action:none;cursor:pointer}
+.pad.hz .tr{width:var(--tl);height:calc(40px*var(--ps))}
+.tr i{position:absolute;display:block;pointer-events:none}
+.rl{left:50%;top:0;bottom:0;width:calc(10px*var(--ps));transform:translateX(-50%);border-radius:6px;background:rgba(8,12,24,.62);border:1px solid rgba(255,255,255,.28)}
+.fl{left:50%;bottom:0;width:calc(10px*var(--ps));height:calc(var(--v,0.5)*100%);transform:translateX(-50%);border-radius:6px;background:var(--acc)}
+.th{left:50%;bottom:calc(var(--v,0.5)*100%);width:calc(36px*var(--ps));height:calc(16px*var(--ps));transform:translate(-50%,50%);border-radius:7px;
+  background:#e9eef6;border:2px solid var(--acc);box-shadow:0 1px 5px rgba(0,0,0,.45)}
+.tk{left:50%;top:6%;bottom:6%;width:calc(22px*var(--ps));transform:translateX(-50%);opacity:.35;
+  background:repeating-linear-gradient(to top,rgba(255,255,255,.85) 0 1px,transparent 1px 10%)}
+.pad.hz .rl{left:0;right:0;top:50%;bottom:auto;width:auto;height:calc(10px*var(--ps));transform:translateY(-50%)}
+.pad.hz .fl{left:0;top:50%;bottom:auto;height:calc(10px*var(--ps));width:calc(var(--v,0.5)*100%);transform:translateY(-50%)}
+.pad.hz .th{top:50%;bottom:auto;left:calc(var(--v,0.5)*100%);width:calc(16px*var(--ps));height:calc(34px*var(--ps));transform:translate(-50%,-50%)}
+.pad.hz .tk{top:50%;bottom:auto;left:6%;right:6%;width:auto;height:calc(22px*var(--ps));transform:translateY(-50%);background:repeating-linear-gradient(to right,rgba(255,255,255,.85) 0 1px,transparent 1px 10%)}
+.pad.off .tr{opacity:.45}
+.val{width:calc(60px*var(--ps));padding:calc(3px*var(--ps)) 0 calc(4px*var(--ps));border-radius:10px;text-align:center;line-height:1.1}
+.val small{display:block;font-size:calc(9px*var(--ps));letter-spacing:1px;color:rgba(255,255,255,.78)}
+.val b{font-size:calc(17px*var(--ps));font-variant-numeric:tabular-nums}
+.bar{position:absolute;left:calc(8px + var(--sal));right:calc(8px + var(--sar));bottom:calc(6px + var(--sab));height:calc(50px*var(--cs));gap:6px;align-items:stretch;opacity:var(--co)}
+.sq{width:calc(54px*var(--cs));border-radius:12px;font-size:calc(17px*var(--cs));line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.sq small{font-size:calc(9px*var(--cs));letter-spacing:.5px;color:rgba(255,255,255,.82)}
+.wps{flex:1;min-width:0;display:flex;gap:5px;align-items:center;padding:4px;border-radius:12px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
+.wps::-webkit-scrollbar{display:none}
+.wp{flex:none;height:calc(40px*var(--cs));display:flex;align-items:center;gap:5px;padding:0 9px 0 4px;border-radius:9px;background:rgba(255,255,255,.08);
+  border:1.5px solid transparent;font-size:calc(11px*var(--cs));font-weight:600;white-space:nowrap}
+.wp canvas{width:calc(34px*var(--cs));height:calc(22px*var(--cs))}
+.wp.sel{border-color:var(--acc);background:rgba(var(--accr),.22)}
+.firebtn{width:calc(112px*var(--cs));border-radius:12px;border:1px solid rgba(255,190,180,.7);background:linear-gradient(rgba(255,96,80,.82),rgba(206,44,32,.82));
+  font-size:calc(17px*var(--cs));font-weight:800;letter-spacing:2px;box-shadow:0 1px 8px rgba(0,0,0,.3)}
+/* designs */
+.ctl-tactical .fz,.ctl-tactical .val,.ctl-tactical .sq,.ctl-tactical .wps{border-radius:3px;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
+  background:rgba(22,28,22,.62);border:1px solid rgba(var(--accr),.45)}
+.ctl-tactical .rl{border-radius:2px;background:rgba(14,18,14,.7)}
+.ctl-tactical .fl{border-radius:2px}
+.ctl-tactical .th{border-radius:2px;background:#d7ddd0;height:calc(12px*var(--ps))}
+.ctl-tactical .val b{color:var(--acc)}
+.ctl-tactical .firebtn{border-radius:3px;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.ctl-glass .fz,.ctl-glass .val,.ctl-glass .sq,.ctl-glass .wps{border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ctl-glass .val,.ctl-glass .wps,.ctl-glass .sq{border-radius:16px}
+.ctl-glass .tk{display:none}
+.ctl-glass .rl{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35)}
+.ctl-glass .fl{background:rgba(var(--accr),.85)}
+.ctl-glass .th{border-radius:999px;background:rgba(255,255,255,.9);border-width:1px}
+.ctl-glass .firebtn{border-radius:999px}
+.ctl-neon .fz,.ctl-neon .val,.ctl-neon .sq,.ctl-neon .wps{border-radius:8px;background:rgba(4,6,14,.78);border:1px solid var(--acc);box-shadow:0 0 8px rgba(var(--accr),.55),inset 0 0 6px rgba(var(--accr),.25)}
+.ctl-neon .rl{background:#05070f;border:1px solid rgba(var(--accr),.7);box-shadow:0 0 6px rgba(var(--accr),.5)}
+.ctl-neon .fl{box-shadow:0 0 10px var(--acc)}
+.ctl-neon .th{background:#05070f;border-color:var(--acc);box-shadow:0 0 10px var(--acc)}
+.ctl-neon .val b,.ctl-neon .fz{color:var(--acc);text-shadow:0 0 6px rgba(var(--accr),.8)}
+.ctl-neon .firebtn{background:rgba(30,4,8,.85);border:1px solid #ff5a5f;color:#ff8a8d;box-shadow:0 0 12px rgba(255,90,95,.6);text-shadow:0 0 6px rgba(255,90,95,.9)}
+.ctl-arcade .fz,.ctl-arcade .val,.ctl-arcade .sq,.ctl-arcade .wps{border-radius:10px;background:#141821;border:3px solid #fff;box-shadow:0 3px 0 rgba(0,0,0,.55)}
+.ctl-arcade .fz{font-size:calc(22px*var(--ps));font-weight:900}
+.ctl-arcade .rl{width:calc(16px*var(--ps));background:#0b0d12;border:3px solid #fff}
+.ctl-arcade .fl{width:calc(16px*var(--ps))}
+.ctl-arcade .pad.hz .rl,.ctl-arcade .pad.hz .fl{height:calc(16px*var(--ps));width:auto}
+.ctl-arcade .pad.hz .fl{width:calc(var(--v,0.5)*100%)}
+.ctl-arcade .th{background:var(--acc);border:3px solid #fff;border-radius:6px}
+.ctl-arcade .tk{opacity:.6}
+.ctl-arcade .val b{font-size:calc(19px*var(--ps));font-weight:900}
+.ctl-arcade .firebtn{border:3px solid #fff;background:#e0332a;box-shadow:0 4px 0 #7a1410;font-weight:900}
 button:disabled{opacity:.38}
 button:active:not(:disabled){filter:brightness(1.4)}
 #banner{position:absolute;left:50%;top:21%;transform:translateX(-50%);font-size:24px;font-weight:900;letter-spacing:4px;
@@ -166,6 +218,33 @@ button:active:not(:disabled){filter:brightness(1.4)}
 .dots i{width:9px;height:9px;border-radius:50%;background:#5ad1c8;animation:dot 1.1s infinite ease-in-out}
 .dots i:nth-child(2){animation-delay:.18s}.dots i:nth-child(3){animation-delay:.36s}
 @keyframes dot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1.15)}}
+/* controls and HUD settings */
+.card.ctlc{max-width:900px;height:100%}
+.ctlg{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px}
+.ctlo{text-align:left}
+.ctlo h3{margin:6px 2px 5px;font-size:10.5px;letter-spacing:1.4px;color:#a9b4d0;font-weight:700;text-transform:uppercase;display:flex;justify-content:space-between}
+.ctlo h3:first-child{margin-top:0}
+.opts{display:flex;flex-wrap:wrap;gap:5px}
+.opt{height:30px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);font-size:11.5px;font-weight:600}
+.opt.on{border-color:var(--acc);background:rgba(var(--accr),.2)}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
+.sw.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.rg{position:relative;height:30px;touch-action:none;margin:0 10px;cursor:pointer}
+.rg i{position:absolute;display:block;pointer-events:none}
+.rg .rl{left:0;right:0;top:50%;bottom:auto;width:auto;height:8px;transform:translateY(-50%);border-radius:5px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)}
+.rg .fl{left:0;top:50%;bottom:auto;height:8px;width:calc(var(--v,0.5)*100%);transform:translateY(-50%);border-radius:5px;background:var(--acc)}
+.rg .th{top:50%;bottom:auto;left:calc(var(--v,0.5)*100%);width:18px;height:18px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:2px solid var(--acc)}
+.ctlp{display:flex;flex-direction:column;gap:5px;min-height:0}
+.pvw{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#000}
+#pv{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden}
+#pv canvas.pvbg{position:absolute;left:0;top:0;width:100%;height:100%}
+#pv .ui{display:flex}
+#pv .pad{cursor:grab;touch-action:none}
+#pv .pad.drag{outline:2px dashed #fff;outline-offset:4px}
+.ctlp small{color:#a9b4d0;font-size:11px;line-height:1.35;text-align:left}
+#root.short .ctlo h3{margin:4px 2px 3px}
+#root.short .opt{height:26px}
+#root.short .sw{width:26px;height:26px}
 /* rewards hub */
 .sec{text-align:left;margin-bottom:4px}
 .sec h3{margin:8px 2px 6px;font-size:11px;letter-spacing:1.5px;color:#a9b4d0;font-weight:700;text-transform:uppercase}
@@ -197,14 +276,11 @@ button:active:not(:disabled){filter:brightness(1.4)}
 .head .coin{font-size:14px;font-weight:800;margin-left:auto}
 .hide{display:none !important}
 /* compact controls for short landscape screens; the class is set by script from the page height */
-#root.short .rb{width:46px;height:46px;font-size:19px}
-#root.short .val{width:54px;padding:2px 0 3px}
-#root.short .val b{font-size:15px}
-#root.short .pad{gap:4px}
+#root.short .val b{font-size:calc(15px*var(--ps))}
 #root.short #hud{top:calc(4px + var(--sat))}
 #root.short .pl .sc0{font-size:17px}
-#root.short #bar{height:46px;bottom:calc(4px + var(--sab))}
-#root.short .wp{height:36px}
+#root.short .bar{height:calc(46px*var(--cs));bottom:calc(4px + var(--sab))}
+#root.short .wp{height:calc(36px*var(--cs))}
 #root.short #tip{bottom:calc(54px + var(--sab))}
 #root.short #banner{font-size:20px}
 #root.short .card{padding:10px 14px}
@@ -236,21 +312,27 @@ button:active:not(:disabled){filter:brightness(1.4)}
 <div id="banner"></div>
 <div id="tip" class="glass"></div>
 
-<div class="pad ui" id="padA">
-  <button class="rb glass" id="aUp" aria-label="Raise barrel">▲</button>
+<div class="pad padA ui" id="padA">
+  <div class="sl" id="slA">
+    <button class="fz glass" id="aUp" aria-label="Raise barrel">+</button>
+    <div class="tr" id="trA" role="slider" aria-label="Angle"><i class="rl"></i><i class="tk"></i><i class="fl"></i><i class="th"></i></div>
+    <button class="fz glass" id="aDn" aria-label="Lower barrel">−</button>
+  </div>
   <div class="val glass"><small>ANGLE</small><b id="angv">60°</b></div>
-  <button class="rb glass" id="aDn" aria-label="Lower barrel">▼</button>
 </div>
-<div class="pad ui" id="padP">
-  <button class="rb glass" id="pUp" aria-label="More power">+</button>
+<div class="pad padP ui" id="padP">
+  <div class="sl" id="slP">
+    <button class="fz glass" id="pUp" aria-label="More power">+</button>
+    <div class="tr" id="trP" role="slider" aria-label="Power"><i class="rl"></i><i class="tk"></i><i class="fl"></i><i class="th"></i></div>
+    <button class="fz glass" id="pDn" aria-label="Less power">−</button>
+  </div>
   <div class="val glass"><small>POWER</small><b id="powv">60</b></div>
-  <button class="rb glass" id="pDn" aria-label="Less power">−</button>
 </div>
-<div id="bar" class="ui">
+<div id="bar" class="bar ui">
   <button class="sq glass" id="mvl" aria-label="Move left"><span>◀</span><small id="mvlc">MOVE 4</small></button>
   <button class="sq glass" id="mvr" aria-label="Move right"><span>▶</span><small id="mvrc">MOVE 4</small></button>
-  <div id="weapons" class="glass"></div>
-  <button id="fire">FIRE</button>
+  <div id="weapons" class="wps glass"></div>
+  <button id="fire" class="firebtn">FIRE</button>
 </div>
 </div><!-- /game -->
 
@@ -266,7 +348,8 @@ button:active:not(:disabled){filter:brightness(1.4)}
       </div>
       <div class="grid">
         <button class="big gold full" id="dailyBtn">Daily reward</button>
-        <button class="big full" id="profBtn">Player profile · stats and goals</button>
+        <button class="big" id="profBtn">Player profile</button>
+        <button class="big" id="ctlBtn">Controls &amp; HUD</button>
       </div>
     </div>
     <div class="mcol">
@@ -339,6 +422,24 @@ button:active:not(:disabled){filter:brightness(1.4)}
     <div class="grid"><button class="big pri full" id="lostBtn">Main menu</button></div>
   </div>
 </div>
+<div class="overlay hide" id="ctl">
+  <div class="card wide ctlc">
+    <div class="head"><h2>Controls &amp; HUD</h2><span style="flex:1"></span><button id="ctlReset">Reset to default</button><button id="ctlBack">Done</button></div>
+    <div class="ctlg">
+      <div class="scroll ctlo" id="ctlOpts">
+        <h3>Layout</h3><div class="opts" id="ctlLay"></div>
+        <h3>Size <span id="ctlSizeV"></span></h3><div class="rg" id="ctlSize"><i class="rl"></i><i class="fl"></i><i class="th"></i></div>
+        <h3>Opacity <span id="ctlOpV"></span></h3><div class="rg" id="ctlOp"><i class="rl"></i><i class="fl"></i><i class="th"></i></div>
+        <h3>Accent colour</h3><div class="opts" id="ctlCol"></div>
+        <h3>Design</h3><div class="opts" id="ctlSkin"></div>
+      </div>
+      <div class="ctlp">
+        <div class="pvw" id="pvWrap"><div id="pv"></div></div>
+        <small id="ctlHint">Drag the sliders in the preview to place them yourself. They stay near the edges so they never cover a tank.</small>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="overlay hide" id="pause">
   <div class="card">
     <h1>PAUSED</h1>
@@ -347,6 +448,7 @@ button:active:not(:disabled){filter:brightness(1.4)}
       <button class="big" id="quit">Main menu</button>
       <button class="big" id="snd">Sound: on</button>
       <button class="big" id="hap">Haptics: on</button>
+      <button class="big full" id="ctlBtn2">Controls &amp; HUD</button>
     </div>
   </div>
 </div>

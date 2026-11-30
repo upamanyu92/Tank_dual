@@ -1,6 +1,6 @@
 # Tank Duel
 
-A turn-based artillery game for Android. Two tanks trade shots across terrain that breaks apart; each side gets ten shells and the highest score wins. Play against the CPU (Rookie, Regular or Ace), a second player on the same phone, or another phone over Bluetooth, on 53 battlefields with 59 weapons. Matches earn coins, ranks, stars, medals and tank paint, and open harder battlefields.
+A turn-based artillery game for Android. Two tanks trade shots across terrain that breaks apart; each side gets ten shells and the highest score wins. Play against the CPU (Rookie, Regular or Ace), a second player on the same phone, or another phone over Bluetooth, on 53 battlefields with 68 weapons. Matches earn coins, ranks, stars, medals and tank paint, and open harder battlefields.
 
 ## Install
 
@@ -13,13 +13,14 @@ The game is plain canvas and JavaScript with no dependencies. Its source lives i
 | File | What it holds |
 | --- | --- |
 | `01-core.js` | constants, helpers, shared state, glow sprites |
-| `02-weapons.js` | the 59 weapons, the art for each shell, trails |
+| `02-weapons.js` | the 68 weapons, their points (`PTS`), classes, the art for each shell, trails |
 | `03-scenes.js` | the 53 battlefields, backdrop painters, plants, creatures, weather |
-| `04-audio.js` | synthesised sound (one launch voice and one impact accent per weapon) and haptics |
+| `04-audio.js` | synthesised sound: layered building blocks (supersonic crack, sub-bass thump, debris, bomb whistle, charge hum, crackle, pops, metal, rock, water, fire) and a launch and impact recipe for every weapon; haptics |
 | `05-world.js` | terrain generation and rendering, match setup |
 | `06-game.js` | effects, damage, projectile physics, lasting effects, the CPU player |
 | `07-render.js` | drawing a frame |
 | `07b-rewards.js` | the saved profile: coins, ranks, stars, daily reward, missions, medals, tank paint, tiers and unlocks, per-battlefield goals, the profile screen |
+| `07d-controls.js` | the aiming sliders and the Controls & HUD settings |
 | `07c-net.js` | two-phone play: the message protocol, per-turn state sync and the Bluetooth screens |
 | `08-ui.js` | controls, menus, place picker, main loop |
 
@@ -43,6 +44,20 @@ A battlefield is one `mkScene(...)` entry in `03-scenes.js`: sky colours, sun or
 ## The myth pack
 
 Twenty weapons and twenty battlefields are drawn from Norse, Greek, Egyptian and Arthurian legend: Mjölnir, Gungnir, Gjallarhorn, the Aegis, Medusa's Gaze, the Eye of Ra, Excalibur and others, fought over at Valhalla, Bifröst, Mount Olympus, the River Styx, Giza, Camelot and more. The names and stories are the old public-domain ones, and the art follows historical forms (a Viking-age hammer pendant, a vase-painter's thunderbolt, a winged sun disc) rather than any modern film or comic design.
+
+## Hero weapons
+
+Nine original weapons in the spirit of comic-book powers, with our own names and looks: **Smashed** (a seismic slam: wide crater, rock spikes, about 125 points), **WebShot** (a web volley that pins the tank so it cannot move on its next turn), **Arc Core** (a held heat beam that burns straight through the ground, 120 points), **Alloy Volley** (ten piercing arrows), **Ricochet Disc** (a steel disc that rebounds for up to three hits, 50 points each), **Thunder Strike**, **Kinetic Claws**, **Portal Drop** and **Sonic Pulse**.
+
+The Twister is now the **F5 Tornado**: a towering funnel that tears up the ground, throws a tank it reaches high into the air, and lets it come down where it will. The landing hurts, and the thrower earns bonus points for every second of air time.
+
+## Points
+
+Every hit is worth 1 to 500 points, set per weapon in `PTS`: light shells 20–30, multi-hit weapons per hit, heavy and special weapons about 120, and the biggest (the Titan, the Orbital Lance, a tornado throw) 300–500. A blast that only clips a tank pays the same share of its points as of its damage. On screen the damage shows as a red number on the tank that took it, the points as a smaller "+N" in the scorer's colour above it, and the score counter at the top counts up. Goals, stars, missions and medals are all scaled to match (`PK` in `01-core.js`).
+
+## Controls and HUD
+
+Angle and power are set with touch sliders; the − and + at each end nudge by one, and dragging on the battlefield still aims. The Controls & HUD screen (main menu, and the in-match menu) changes the layout (side-docked, swapped hands, both on the left or right, bottom compact, or custom, by dragging the sliders in the live preview), the size (70–130%), opacity (20–100%), accent colour and design (Tactical, Glass, Neon, Arcade). Settings are saved on the phone. Custom positions stay near the edges, and the battlefield is sized so that no layout covers a tank or playable ground.
 
 ## Weapon classes and damage
 

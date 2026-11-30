@@ -25,15 +25,15 @@ const SKINS=[
 const MISSIONS=[
   {id:'win1',txt:'Win a match',goal:1,coin:40,k:'win'},
   {id:'play3',txt:'Play 3 matches',goal:3,coin:50,k:'game'},
-  {id:'score300',txt:'Score 300 points in total',goal:300,coin:60,k:'score'},
-  {id:'big40',txt:'Land one hit worth 40 or more',goal:1,coin:50,k:'big'},
+  {id:'score300',txt:'Score '+PKR(300)+' points in total',goal:PKR(300),coin:60,k:'score'},
+  {id:'big40',txt:'Land one hit worth '+PKR(40)+' points or more',goal:1,coin:50,k:'big'},
   {id:'hits8',txt:'Land 8 hits',goal:8,coin:50,k:'hits'},
   {id:'myth5',txt:'Fire 5 myth weapons',goal:5,coin:50,k:'myth'},
   {id:'place2',txt:'Fight on 2 different battlefields',goal:2,coin:50,k:'place'},
   {id:'mythwin',txt:'Win on a myth battlefield',goal:1,coin:60,k:'mythwin'},
   {id:'clean',txt:'Win without hurting yourself',goal:1,coin:60,k:'clean'},
   {id:'hard',txt:'Beat an Ace CPU',goal:1,coin:100,k:'hard'},
-  {id:'margin',txt:'Win by 50 points or more',goal:1,coin:70,k:'margin'},
+  {id:'margin',txt:'Win by '+PKR(50)+' points or more',goal:1,coin:70,k:'margin'},
   {id:'move6',txt:'Move your tank 6 times',goal:6,coin:30,k:'move'}
 ];
 const countKeys=o=>{let n=0;for(const k in o)if(o[k])n++;return n;};
@@ -46,9 +46,9 @@ const MEDALS=[
   {id:'streak7',name:'Unstoppable',txt:'Win 7 in a row',coin:300,test:p=>p.bestStreak>=7},
   {id:'hard1',name:'Giant Slayer',txt:'Beat an Ace CPU',coin:150,test:p=>p.hardWins>=1},
   {id:'hard10',name:'Iron Will',txt:'Beat an Ace CPU 10 times',coin:400,test:p=>p.hardWins>=10},
-  {id:'score250',name:'Sharpshooter',txt:'Score 250 in one match',coin:150,test:p=>p.bestScore>=250},
-  {id:'score350',name:'Artillery Ace',txt:'Score 350 in one match',coin:300,test:p=>p.bestScore>=350},
-  {id:'big60',name:'Bullseye',txt:'Land a single hit worth 60 or more',coin:120,test:p=>p.bestHit>=60},
+  {id:'score250',name:'Sharpshooter',txt:'Score '+PKR(250)+' in one match',coin:150,test:p=>p.bestScore>=PKR(250)},
+  {id:'score350',name:'Artillery Ace',txt:'Score '+PKR(350)+' in one match',coin:300,test:p=>p.bestScore>=PKR(350)},
+  {id:'big60',name:'Bullseye',txt:'Land a single hit worth '+PKR(60)+' points or more',coin:120,test:p=>p.bestHit>=PKR(60)},
   {id:'stars15',name:'Rising Star',txt:'Collect 15 stars',coin:100,test:()=>starTotal()>=15},
   {id:'stars60',name:'Star Marshal',txt:'Collect 60 stars',coin:300,test:()=>starTotal()>=60},
   {id:'starsall',name:'Constellation',txt:'Three stars on every battlefield',coin:1000,test:()=>starTotal()>=SCENES.length*3},
@@ -195,25 +195,25 @@ function settleMatch(){
     p.best[id]=Math.max(p.best[id]|0,me.score);
     for(const k in me.st.used)p.used[k]=1;
     add(win?'Victory':draw?'Draw':'Battle fought',(win?60:draw?30:20)*dm);
-    add('Score bonus',Math.floor(me.score/10));
+    add('Score bonus',Math.floor(me.score/(10*PK)));
     if(win&&p.streak>=2)add('Win streak of '+p.streak,Math.min(p.streak,5)*10);
     if(!p.places[id]){p.places[id]=1;add('New battlefield',15);}
     if(win){
       // one star for the win, two for a clear win, three for a crushing one (or any clear win over an Ace); a Rookie stops at two
-      let st=1;if(margin>=40)st=2;if(st===2&&(ace||(!rookie&&margin>=100)))st=3;
+      let st=1;if(margin>=PKR(40))st=2;if(st===2&&(ace||(!rookie&&margin>=PKR(100))))st=3;
       sum.stars=st;const old=p.stars[id]|0;
       if(st>old){sum.newStars=st-old;p.stars[id]=st;add(sum.newStars>1?sum.newStars+' new stars':'New star',25*sum.newStars);}
     }
     if(SCENES[featuredIdx()].id===id)add('Featured battlefield, doubled',sum.coins);
-    sum.xp=Math.round((40+me.score/4+(win?60:draw?20:0))*dm);
+    sum.xp=Math.round((40+me.score/(4*PK)+(win?60:draw?20:0))*dm);
     // this battlefield's own goals
     const gs=goalState(scene);let paid=p.goals[id]|0;
     gs.forEach((ok,i)=>{if(ok&&!(paid&(1<<i))){paid|=1<<i;add('Goal: '+goalText(scene,i),GOALS[i].coin);}});
     p.goals[id]=paid;
     for(const t of ['normal','hard'])if(!open0[t]&&tierOpen(t)){sum.unlocked=t;add(TIERS[t].name+' battlefields unlocked',100);}
     const D=p.day;D.places[id]=1;
-    const fig={game:1,win:win?1:0,score:me.score,big:me.st.maxHit>=40?1:0,hits:me.st.hits,myth:me.st.myth,mythwin:win&&scene.pack==='myth'?1:0,
-      clean:win&&me.st.self===0?1:0,hard:win&&ace?1:0,margin:win&&margin>=50?1:0,move:me.st.moved};
+    const fig={game:1,win:win?1:0,score:me.score,big:me.st.maxHit>=PKR(40)?1:0,hits:me.st.hits,myth:me.st.myth,mythwin:win&&scene.pack==='myth'?1:0,
+      clean:win&&me.st.self===0?1:0,hard:win&&ace?1:0,margin:win&&margin>=PKR(50)?1:0,move:me.st.moved};
     D.ids.forEach((mid,i)=>{
       const m=MISSIONS.find(x=>x.id===mid);if(!m||D.paid[i])return;
       D.prog[i]=m.k==='place'?countKeys(D.places):(D.prog[i]||0)+(fig[m.k]||0);
@@ -265,14 +265,8 @@ function renderOver(sum){
   if(sum.medals.length||sum.rankUp||sum.unlocked)setTimeout(()=>SFX.medal(),1000);
 }
 function tankIcon(col){
-  const c=mkCanvas(128,72),x=c.getContext('2d');x.translate(62,68);x.scale(2,2);
-  x.fillStyle='#17181d';rrp(x,-26,-11,52,12,6);x.fill();
-  x.fillStyle='#6f7687';for(let i=-20;i<=20;i+=8){x.beginPath();x.arc(i,-5,3.2,0,TAU);x.fill();}
-  x.save();x.translate(0,-24);x.rotate(-0.5);x.fillStyle='#666c78';x.fillRect(3,-2.4,24,4.8);x.fillStyle='#22252d';x.fillRect(24,-3.6,5,7.2);x.restore();
-  let g=x.createLinearGradient(0,-21,0,-12);g.addColorStop(0,shade(col,0.22));g.addColorStop(1,shade(col,-0.5));
-  x.fillStyle=g;x.beginPath();x.moveTo(-25,-12);x.lineTo(-22,-20);x.lineTo(13,-20);x.lineTo(28,-13.5);x.lineTo(28,-12);x.closePath();x.fill();
-  g=x.createLinearGradient(0,-31,0,-20);g.addColorStop(0,shade(col,0.34));g.addColorStop(1,shade(col,-0.48));
-  x.fillStyle=g;x.beginPath();x.moveTo(-12,-20);x.lineTo(-13.5,-26);x.lineTo(-8,-30.5);x.lineTo(5,-30.5);x.lineTo(13.5,-25);x.lineTo(12.5,-20);x.closePath();x.fill();
+  const c=mkCanvas(128,72),x=c.getContext('2d');x.translate(64,66);x.scale(1.9,1.9);
+  paintTank(x,col,{aim:0.42,face:1,wheel:0});
   return c;
 }
 const skinIcons={};

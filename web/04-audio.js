@@ -1,15 +1,33 @@
 /* ---------- sound (all synthesised) and haptics ---------- */
-let AC=null,master=null,muffle=null,noiseBuf=null,muted=false,whis=null,amb=null;
+/* Every sound is built from a small set of physical-sounding layers: the sharp N-wave crack of a supersonic
+   round, the sub-bass thump of a heavy charge, rumbling debris, a falling-bomb whistle, an energy charge hum,
+   electrical crackle, popping bursts, rushing air, struck metal, grinding rock, water and fire. A room-sized
+   reverb gives explosions their tail. Each weapon has its own launch and impact recipe made from these. */
+let AC=null,master=null,muffle=null,noiseBuf=null,brownBuf=null,revIn=null,driveCurve=null,muted=false,whis=null,amb=null;
+/* builds the mixing graph on AC: master, compressor, reverb, noise sources */
+function buildGraph(){
+  const comp=AC.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=5;comp.attack.value=0.003;comp.release.value=0.25;
+  master=AC.createGain();master.gain.value=0.85;
+  muffle=AC.createBiquadFilter();muffle.type='lowpass';muffle.frequency.value=20000;
+  master.connect(muffle);muffle.connect(comp);comp.connect(AC.destination);
+  const sr=AC.sampleRate,n=Math.floor(sr*2);
+  noiseBuf=AC.createBuffer(1,n,sr);brownBuf=AC.createBuffer(1,n,sr);
+  const d=noiseBuf.getChannelData(0),b=brownBuf.getChannelData(0);let last=0;
+  for(let i=0;i<n;i++){d[i]=Math.random()*2-1;last=(last+0.02*d[i])/1.02;b[i]=last*3.5;}
+  // a short, dark hall: explosions and cracks ring off the hills
+  const len=Math.floor(sr*2.4),ir=AC.createBuffer(2,len,sr);
+  for(let ch=0;ch<2;ch++){const q=ir.getChannelData(ch);for(let i=0;i<len;i++)q[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.4)*(i<sr*0.012?0.3:1);}
+  const conv=AC.createConvolver();conv.buffer=ir;
+  const damp=AC.createBiquadFilter();damp.type='lowpass';damp.frequency.value=3200;
+  const rg=AC.createGain();rg.gain.value=0.34;
+  revIn=AC.createGain();revIn.connect(damp);damp.connect(conv);conv.connect(rg);rg.connect(master);
+  driveCurve=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;driveCurve[i]=Math.tanh(x*3.2)/Math.tanh(3.2);}
+}
 function audio(){
   try{
     if(!AC){
       const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-      AC=new C();
-      const comp=AC.createDynamicsCompressor();master=AC.createGain();master.gain.value=0.9;
-      muffle=AC.createBiquadFilter();muffle.type='lowpass';muffle.frequency.value=20000;
-      master.connect(muffle);muffle.connect(comp);comp.connect(AC.destination);
-      const n=Math.floor(AC.sampleRate*2);noiseBuf=AC.createBuffer(1,n,AC.sampleRate);
-      const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+      AC=new C();buildGraph();
       const s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;
       const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=420;f.Q.value=0.6;
       const g=AC.createGain();g.gain.value=0.0001;s.connect(f);f.connect(g);g.connect(master);s.start();
@@ -17,6 +35,18 @@ function audio(){
     }
     if(AC.state==='suspended'&&!document.hidden){const p=AC.resume();if(p&&p.catch)p.catch(()=>{});}
   }catch(e){AC=null;}
+}
+/* for the tests: renders one recipe offline and measures it (loudness, peak, brightness, length) */
+async function renderRec(rec,sec){
+  const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!C)return null;
+  const keep=[AC,master,muffle,noiseBuf,brownBuf,revIn,driveCurve,muted];
+  try{
+    AC=new C(1,Math.floor(22050*(sec||2.5)),22050);muted=false;buildGraph();playRec(rec,1);
+    const buf=await AC.startRendering(),d=buf.getChannelData(0);
+    let ss=0,pk=0,zc=0,last=0,lastLoud=0,early=0,tpk=0;const e0=Math.floor(22050*0.06);
+    for(let i=0;i<d.length;i++){const v=d[i];if(!isFinite(v))return {bad:true};ss+=v*v;if(i<e0)early+=v*v;if(Math.abs(v)>pk){pk=Math.abs(v);tpk=i/22050;}if((v>=0)!==(last>=0))zc++;last=v;if(Math.abs(v)>0.01)lastLoud=i;}
+    return {rms:Math.sqrt(ss/d.length),peak:pk,zcr:zc/d.length,len:lastLoud/22050,early:ss?early/ss:0,tpk};
+  }finally{[AC,master,muffle,noiseBuf,brownBuf,revIn,driveCurve,muted]=keep;}
 }
 /* background bed: wind by default, hiss in rain, silence in a vacuum, muffled under water */
 function setAmb(){
@@ -30,180 +60,236 @@ function setAmb(){
     muffle.frequency.setTargetAtTime(scene.under?950:20000,AC.currentTime,0.3);
   }catch(e){}
 }
-function noise(dur,vol,f0,f1,type,q,delay){
-  if(!AC||muted)return;
+/* sends a finished voice to the mix, and some of it to the reverb */
+function out(node,send){
+  node.connect(master);
+  if(send>0&&revIn){const g=AC.createGain();g.gain.value=send;node.connect(g);g.connect(revIn);}
+}
+function shaper(){const w=AC.createWaveShaper();w.curve=driveCurve;w.oversample='2x';return w;}
+/* gain with an attack and an exponential fall, and optional tremolo */
+function envelope(t,att,vol,dur,trem){
+  const g=AC.createGain();
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol),t+Math.max(0.0005,att));
+  g.gain.exponentialRampToValueAtTime(0.0001,t+Math.max(att+0.002,dur));
+  if(trem){const l=AC.createOscillator(),lg=AC.createGain();l.frequency.value=trem;lg.gain.value=vol*0.45;l.connect(lg);lg.connect(g.gain);l.start(t);l.stop(t+dur+0.05);}
+  return g;
+}
+/* filtered noise. o: {att, send, brown, drive, trem} */
+function noise(dur,vol,f0,f1,type,q,delay,o){
+  if(!AC||muted)return;o=o||{};
   try{
-    const t=AC.currentTime+(delay||0),s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;
+    const t=AC.currentTime+(delay||0),s=AC.createBufferSource();s.buffer=o.brown?brownBuf:noiseBuf;s.loop=true;
     const f=AC.createBiquadFilter();f.type=type||'lowpass';f.Q.value=q||0.7;
-    f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);
-    const g=AC.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*1.5);s.stop(t+dur+0.05);
+    f.frequency.setValueAtTime(Math.max(30,f0),t);f.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);
+    const g=envelope(t,o.att==null?0.006:o.att,vol,dur,o.trem);
+    let n=s;n.connect(f);n=f;if(o.drive){const w=shaper();n.connect(w);n=w;}
+    n.connect(g);out(g,o.send||0);s.start(t,Math.random()*1.5);s.stop(t+dur+0.05);
   }catch(e){}
 }
-function tone(type,f0,f1,dur,vol,delay){
-  if(!AC||muted)return;
+/* an oscillator. o: {att, send, drive, vib:[rate,depth], lp:[from,to], trem} */
+function tone(type,f0,f1,dur,vol,delay,o){
+  if(!AC||muted)return;o=o||{};
   try{
-    const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();
-    o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
-    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.006);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+0.05);
+    const t=AC.currentTime+(delay||0),osc=AC.createOscillator();
+    osc.type=type;osc.frequency.setValueAtTime(Math.max(20,f0),t);osc.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+    if(o.vib){const l=AC.createOscillator(),lg=AC.createGain();l.frequency.value=o.vib[0];lg.gain.value=f0*o.vib[1];l.connect(lg);lg.connect(osc.frequency);l.start(t);l.stop(t+dur+0.05);}
+    const g=envelope(t,o.att==null?0.005:o.att,vol,dur,o.trem);
+    let n=osc;
+    if(o.lp){const f=AC.createBiquadFilter();f.type='lowpass';f.Q.value=2;f.frequency.setValueAtTime(o.lp[0],t);f.frequency.exponentialRampToValueAtTime(o.lp[1],t+dur);n.connect(f);n=f;}
+    if(o.drive){const w=shaper();n.connect(w);n=w;}
+    n.connect(g);out(g,o.send||0);osc.start(t);osc.stop(t+dur+0.05);
   }catch(e){}
 }
-/* Every weapon has its own launch voice and its own impact accent.
-   A voice is a list of layers: ['n',dur,vol,f0,f1,filter,q,delay] is filtered noise,
-   [wave,f0,f1,dur,vol,delay] is a tone (s sine, q square, w sawtooth, t triangle). */
-const WV={s:'sine',q:'square',w:'sawtooth',t:'triangle'};
-const VOICE={
-  pebble:[['n',.3,.7,1800,180],['s',170,45,.32,.7],['n',.06,.35,6000,3000,'highpass']],
-  thumper:[['n',.45,.8,1100,120],['s',120,34,.5,.85]],
-  tri:[['n',.1,.5,3200,600],['q',420,160,.06,.1],['n',.1,.5,3200,600,'lowpass',.7,.07],['q',420,160,.06,.1,.07],['n',.1,.5,3200,600,'lowpass',.7,.14],['q',420,160,.06,.1,.14]],
-  scatter:[['n',.28,.65,1700,200],['s',180,50,.3,.6],['q',1100,700,.03,.07,.1],['q',900,600,.03,.07,.16],['q',1300,800,.03,.07,.22]],
-  mole:[['n',.3,.7,1500,160],['s',150,40,.35,.7],['n',.3,.2,400,200,'bandpass',3,.05]],
-  mud:[['n',.3,.6,600,140],['s',210,80,.25,.35],['s',320,150,.12,.2,.06]],
-  hopper:[['n',.2,.5,1500,300],['s',260,620,.14,.3]],
-  needle:[['n',.16,.4,7000,2500,'highpass'],['w',2600,500,.18,.1],['s',200,60,.15,.4]],
-  skyfall:[['n',.6,.3,2500,5000,'bandpass',1.2],['s',500,1500,.5,.1],['n',.15,.5,1500,300]],
-  nuke:[['n',.6,.85,900,90],['s',90,26,.7,.9],['s',45,30,.9,.5,.05]],
-  flak:[['n',.07,.4,4200,900],['n',.07,.4,4200,900,'lowpass',.7,.035],['n',.07,.4,4200,900,'lowpass',.7,.07],['n',.07,.4,4200,900,'lowpass',.7,.105],['n',.07,.4,4200,900,'lowpass',.7,.14],['s',150,60,.2,.4]],
-  twin:[['n',.6,.35,900,2600,'bandpass',.8],['n',.6,.35,1000,2900,'bandpass',.8,.09],['n',.2,.5,1800,300],['s',140,50,.25,.5]],
-  comet:[['n',.2,.4,8000,3000,'highpass'],['s',3200,1600,.3,.07],['s',2400,1200,.3,.07,.04],['s',190,60,.15,.4]],
-  quake:[['n',.5,.7,400,70],['s',60,30,.6,.85],['q',80,50,.3,.1,.05]],
-  wall:[['n',.25,.6,1200,200],['s',140,50,.25,.6],['q',180,90,.08,.12,.08],['q',150,80,.08,.12,.16]],
-  frost:[['n',.2,.4,9000,4000,'highpass'],['s',3100,2900,.25,.07],['s',3900,3700,.25,.06,.05],['s',180,60,.18,.45]],
-  firework:[['n',.5,.25,3000,7000,'bandpass',2],['s',700,2400,.6,.12]],
-  hydra:[['n',.26,.6,1600,200],['s',170,50,.28,.6],['q',900,500,.07,.08,.08],['q',700,400,.07,.08,.16],['q',500,300,.07,.08,.24]],
-  meteor:[['n',.6,.3,2000,4200,'bandpass',1.2],['n',.5,.4,300,90,'lowpass',.7,.05],['s',400,1100,.5,.1]],
-  bomber:[['n',.4,.3,2500,5000,'bandpass',1.2],['q',1000,1000,.06,.07,.1],['q',1300,1300,.06,.07,.2],['n',.15,.5,1500,300]],
-  fountain:[['n',.26,.6,1500,220],['s',190,60,.26,.55],['n',.4,.18,5000,7000,'bandpass',3,.08]],
-  swarm:[['n',.5,.3,900,2400,'bandpass',.8],['w',180,240,.5,.12],['w',271,362,.5,.07],['s',140,50,.2,.45]],
-  seeker:[['n',.7,.4,900,2600,'bandpass',.8],['n',.2,.5,1800,300],['s',140,50,.25,.5],['q',1500,1500,.05,.07,.25]],
-  boomer:[['n',.22,.3,500,1400,'bandpass',2],['n',.22,.3,500,1400,'bandpass',2,.2],['s',240,420,.4,.12]],
-  phantom:[['s',500,120,.6,.25],['s',760,180,.6,.12,.03],['n',.5,.15,1800,400,'bandpass',2]],
-  skipper:[['n',.15,.45,1800,400],['s',420,840,.1,.28],['s',840,420,.08,.12,.1]],
-  roller:[['n',.2,.5,1300,250],['q',120,70,.12,.15],['n',.5,.3,200,110,'lowpass',.7,.08]],
-  sticky:[['n',.18,.5,1400,300],['s',230,460,.12,.3],['q',2000,2000,.03,.08,.14]],
-  grenade:[['n',.2,.5,1500,300],['s',200,90,.18,.4],['s',2400,2300,.14,.07,.06]],
-  napalm:[['n',.4,.6,500,120],['w',110,70,.35,.2],['n',.3,.2,2000,4000,'bandpass',1,.1]],
-  acid:[['n',.25,.5,700,180],['s',320,150,.14,.3],['s',150,320,.14,.2,.12],['n',.3,.15,5000,6500,'highpass',.7,.1]],
-  orbital:[['q',1200,1200,.05,.07],['q',1600,1600,.05,.07,.07],['q',2000,2000,.08,.07,.14],['n',.5,.3,2500,5000,'bandpass',1.2,.1],['n',.15,.5,1500,300]],
-  laser:[['w',2400,300,.35,.16],['q',1200,150,.35,.08],['n',.3,.3,9000,2000,'highpass']],
-  tesla:[['n',.25,.4,5000,1200,'highpass'],['w',900,200,.25,.12],['s',170,50,.2,.5]],
-  hole:[['s',80,300,.4,.4],['s',500,120,.6,.25,.1],['n',.5,.15,1800,400,'bandpass',2]],
-  twister:[['n',.7,.35,400,1600,'bandpass',1.4],['s',170,50,.2,.4]],
-  emp:[['w',300,1400,.3,.12],['n',.25,.4,5000,1200,'highpass'],['s',170,50,.2,.5]],
-  chain:[['n',.3,.7,1800,180],['s',170,45,.3,.65],['n',.5,.14,6000,7000,'highpass',.7,.05]],
-  jack:[['n',.3,.7,1500,160],['s',150,40,.3,.6],['q',320,200,.06,.14,.1],['q',320,200,.06,.14,.2]],
-  mjolnir:[['n',.4,.75,1200,130],['s',110,36,.45,.8],['t',520,500,.6,.14],['t',783,760,.5,.08,.02]],
-  gungnir:[['n',.3,.4,5000,1500,'highpass'],['s',900,1400,.3,.12],['s',180,60,.15,.4]],
-  horn:[['w',146,150,.6,.2],['w',220,224,.6,.13],['t',293,296,.5,.1,.08],['n',.2,.4,1200,250]],
-  fenrir:[['w',90,60,.5,.24],['n',.5,.3,300,150,'bandpass',4],['s',380,620,.5,.1,.12],['n',.2,.5,1500,300]],
-  serpent:[['n',.6,.3,4500,6500,'highpass'],['s',200,90,.3,.4],['n',.2,.5,1300,250]],
-  surt:[['n',.5,.5,700,2400],['w',80,50,.5,.28],['n',.2,.5,1500,300]],
-  ragnarok:[['w',73,73,.9,.24],['w',110,110,.9,.14],['n',.6,.3,2500,5000,'bandpass',1.2],['n',.2,.5,1500,300]],
-  seed:[['n',.2,.5,900,200],['t',330,220,.12,.2],['s',660,880,.2,.1,.08],['s',880,1320,.2,.07,.16]],
-  keraunos:[['n',.12,.7,9000,1500,'highpass'],['w',3000,200,.2,.2],['n',.9,.5,800,60,'lowpass',.7,.08]],
-  trident:[['n',.4,.4,900,2600,'bandpass',.8],['s',300,180,.25,.3],['n',.2,.5,1500,300]],
-  aegis:[['t',392,392,.6,.14],['t',494,494,.6,.12,.06],['t',587,587,.7,.12,.12],['n',.5,.12,7000,5000,'highpass']],
-  medusa:[['n',.5,.25,6000,3000,'highpass'],['w',466,233,.5,.1],['s',311,155,.5,.12,.05]],
-  pandora:[['t',1047,1047,.09,.12],['t',1319,1319,.09,.12,.08],['t',1568,1568,.14,.12,.16],['w',180,120,.3,.1],['n',.2,.5,1400,300]],
-  greekfire:[['n',.12,.5,1200,300],['n',.12,.5,1200,300,'lowpass',.7,.08],['n',.12,.5,1200,300,'lowpass',.7,.16],['n',.4,.16,4000,6000,'bandpass',2,.1],['s',160,60,.2,.4]],
-  helios:[['s',440,880,.5,.14],['s',660,1320,.5,.09],['n',.5,.25,2000,5000,'bandpass',1],['n',.2,.5,1500,300]],
-  anvil:[['q',220,215,.5,.1],['t',1320,1300,.5,.14],['s',2640,2600,.3,.05],['n',.35,.75,1100,130],['s',110,36,.4,.8]],
-  ra:[['s',1200,1800,.4,.1],['s',900,1350,.4,.08,.05],['n',.3,.25,7000,4000,'highpass'],['n',.2,.5,1500,300]],
-  scarab:[['q',2400,2200,.03,.07],['q',2800,2500,.03,.07,.05],['q',2500,2300,.03,.07,.1],['q',3000,2600,.03,.07,.15],['q',2600,2400,.03,.07,.2],['n',.2,.5,1500,300]],
-  khopesh:[['n',.15,.35,800,2000,'bandpass',3],['n',.15,.35,800,2000,'bandpass',3,.14],['n',.15,.35,800,2000,'bandpass',3,.28],['s',170,60,.15,.4]],
-  excalibur:[['t',1760,1740,.7,.13],['t',2637,2600,.7,.07],['n',.15,.3,8000,4000,'highpass'],['s',170,55,.2,.45]]
+const rr=(a,b)=>a+Math.random()*(b-a);
+/* the layers. Each takes (delay, volume, ...its own settings). */
+const PR={
+  // supersonic crack: a near-instant N-wave snap, the tearing air behind it, and its echo off the hills
+  crack(d,v,f){
+    noise(0.018,v*1.8,f*1.7,f*0.8,'highpass',0.7,d,{att:0.0005,send:0.55,drive:1});
+    tone('sawtooth',f*0.5,f*0.07,0.03,v*0.6,d,{att:0.0004,drive:1});
+    noise(0.14,v*0.7,f*0.9,f*0.25,'bandpass',1.2,d+0.004,{att:0.002,send:0.7});
+  },
+  // the chest-thump of a big charge: a dropping sine, driven a little so it carries on small speakers
+  thump(d,v,f0,f1,dur){tone('sine',f0,f1,dur,v,d,{att:0.003,drive:1,send:0.18});noise(dur*0.45,v*0.45,700,90,'lowpass',0.7,d,{brown:1});},
+  rumble(d,v,dur,cut){noise(dur,v,cut,cut*0.22,'lowpass',0.6,d,{brown:1,att:0.035,send:0.45});},
+  // dirt and stones coming back down
+  debris(d,v,n,span){for(let i=0;i<n;i++)noise(rr(0.014,0.045),v*rr(0.35,1),rr(1600,5200),rr(800,2400),'bandpass',3,d+0.12+Math.random()*span,{send:0.3});},
+  // a falling bomb's whistle, dropping in pitch as it comes
+  whistle(d,v,f0,f1,dur){tone('sine',f0,f1,dur,v,d,{att:dur*0.55,vib:[5.5,0.01],send:0.25});noise(dur,v*0.3,f0*1.1,f1*1.1,'bandpass',9,d,{att:dur*0.6,send:0.2});},
+  // energy charge: detuned saws, a filter opening and a fast flutter
+  hum(d,v,f,dur){tone('sawtooth',f,f*1.6,dur,v,d,{att:dur*0.85,lp:[260,2800],trem:19,send:0.3});tone('sawtooth',f*1.008,f*1.62,dur,v*0.6,d,{att:dur*0.85,lp:[260,2800]});},
+  crackle(d,v,dur){const n=Math.max(4,Math.round(dur*40));for(let i=0;i<n;i++)noise(rr(0.006,0.02),v*rr(0.4,1),rr(3500,8000),rr(2000,4000),'highpass',0.8,d+Math.random()*dur,{att:0.0006,send:0.25});},
+  // popping bursts, like kernels or bomblets going off one after another
+  pops(d,v,n,span,f){for(let i=0;i<n;i++){const t=d+Math.random()*span;noise(rr(0.008,0.016),v,f*rr(0.7,1.5),f*rr(0.35,0.7),'bandpass',2.2,t,{att:0.0006,send:0.35});tone('sine',rr(140,230),55,0.06,v*0.45,t,{att:0.001});}},
+  whoosh(d,v,dur,f0,f1){noise(dur,v,f0,f1,'bandpass',1.3,d,{att:dur*0.55,send:0.2});},
+  // struck metal: inharmonic partials ringing down
+  clang(d,v,f,dur){[1,2.76,5.4,8.93].forEach((m,i)=>tone('sine',f*m,f*m*0.997,dur*(1-i*0.17),v/(1+i*0.9),d,{att:0.0015,send:0.5}));noise(0.02,v*0.6,f*6,f*3,'bandpass',2,d,{att:0.0005});},
+  // rock grinding and splitting
+  crunch(d,v,dur){noise(dur,v,1300,260,'lowpass',0.9,d,{drive:1,send:0.3});for(let k=0;k<6;k++)noise(0.035,v*0.55,rr(450,1500),280,'bandpass',4,d+Math.random()*dur*0.75);},
+  splash(d,v,dur){noise(dur,v,5200,500,'lowpass',0.7,d,{att:0.01,send:0.35});noise(dur*0.7,v*0.5,1500,650,'bandpass',3,d+0.03,{send:0.3});},
+  roar(d,v,dur,f){noise(dur,v,f,f*0.6,'bandpass',0.8,d,{brown:1,att:dur*0.3,trem:9,send:0.3});},
+  zap(d,v,f,dur){tone('sawtooth',f,f*0.14,dur,v,d,{att:0.0008,drive:1,send:0.4});noise(dur,v*0.6,7000,2000,'highpass',0.7,d,{send:0.3});},
+  sizzle(d,v,dur){noise(dur,v,7600,4200,'highpass',0.7,d,{att:0.02,trem:23,send:0.15});},
+  // a fast elastic flick: web strands, bowstrings
+  thwip(d,v,f){noise(0.06,v*2.4,f,f*2.3,'bandpass',3,d,{att:0.003,send:0.2});noise(0.045,v*1.2,f*2,f*3.2,'bandpass',5,d+0.018);},
+  // sucking in before it goes off
+  swell(d,v,dur,f0,f1){noise(dur,v,f0,f1,'lowpass',1.2,d,{att:dur*0.94,send:0.4});},
+  // a bowstring or rail release: a taut low twang under the crack
+  twang(d,v,f){tone('triangle',f,f*0.92,0.18,v,d,{att:0.001,lp:[2600,500]});}
 };
-/* impact accent laid over the blast: [wave,f0,f1,dur] */
+/* play a recipe: a list of [layer, delay, volume, ...settings]; k scales every volume */
+function playRec(rec,k){
+  if(!AC||muted||!rec)return;
+  for(const l of rec){const f=PR[l[0]];if(f)f(l[1],l[2]*k,...l.slice(3));}
+}
+/* launch recipes, by kind of weapon. The numbers give each weapon its own size, pitch and length. */
+const L={
+  cannon:(cal,pitch)=>[['crack',0,0.4,2600*pitch/cal],['thump',0,0.62*Math.min(cal,1.5),120/cal,30,0.32*cal],['rumble',0.02,0.28*cal,0.55*cal,520*pitch/cal]],
+  sniper:(f,echo)=>[['crack',0,0.95,f],['thump',0,0.3,170,60,0.1],['twang',0,0.14,f/22],['rumble',0.06,0.2,echo,380]],
+  mortar:(f,tube)=>[['thump',0,0.55,f,f*0.42,0.24],['whoosh',0.01,0.28,tube,700,2300],['crack',0,0.12,1500]],
+  rocket:(dur,f)=>[['crack',0,0.22,1700],['roar',0,0.34,dur,f],['whoosh',0.02,0.34,dur,f*0.7,f*3]],
+  toss:(f,dur)=>[['whoosh',0,0.6,dur,f,f*2.2],['thump',0,0.38,150,70,0.09]],
+  energy:(f,dur,zf)=>[['hum',0,0.2,f,dur],['zap',dur*0.92,0.3,zf,0.22]],
+  seismic:(f,dur)=>[['thump',0,0.78,f,f*0.4,dur],['crunch',0.03,0.38,dur*0.8],['rumble',0.05,0.32,dur*1.8,190]],
+  flame:(f,dur)=>[['roar',0,0.44,dur,f],['whoosh',0,0.28,dur*0.7,420,1700],['thump',0,0.26,95,40,0.14]],
+  volley:(n,gap,f)=>{const r=[];for(let i=0;i<n;i++)r.push(['thwip',i*gap,0.32,f+i*23],['twang',i*gap,0.07,90+i*4]);r.push(['crack',0,0.2,3200]);return r;},
+  web:(n,f)=>{const r=[];for(let i=0;i<n;i++)r.push(['thwip',i*0.055,0.42-i*0.03,f+i*70]);return r;}
+};
+/* impact recipes */
+const I={
+  blast:(sz,f)=>[['crack',0,0.32,1800*f/sz],['thump',0,0.78,92*f/sz,26,0.45*sz],['rumble',0.03,0.42*sz,1.15*sz,430*f/sz],['debris',0.1,0.22,Math.round(5*sz),0.9*sz]],
+  heavy:(sz,f)=>[['crack',0,0.42,1200*f],['thump',0,0.95,70*f/sz,20,0.75*sz],['thump',0.08,0.5,46*f,22,1.1*sz],['rumble',0.04,0.6,2.1*sz,320*f],['debris',0.2,0.3,Math.round(9*sz),1.6*sz]],
+  bomb:(sz,f)=>[['crack',0,0.3,1300*f],['thump',0,0.9,64*f,22,0.9*sz],['rumble',0.03,0.55,1.7*sz,300*f],['debris',0.15,0.25,7,1.2]],
+  pops:(n,f,span)=>[['pops',0,0.42,n,span,f],['thump',0,0.3,140,60,0.12]],
+  shock:(f,dur)=>[['zap',0,0.38,f,dur],['crackle',0.02,0.34,dur*1.6],['thump',0,0.5,100,40,0.25],['rumble',0.06,0.22,0.8,600]],
+  beam:(f,dur)=>[['sizzle',0,0.36,dur],['thump',0,0.55,85*f,30,0.35],['hum',0,0.1,f*90,dur*0.6],['rumble',0.05,0.3,1,500]],
+  ice:(f)=>[['clang',0,0.14,f,0.6],['crackle',0,0.3,0.3],['crunch',0.01,0.3,0.25],['thump',0,0.45,120,40,0.2]],
+  dirt:(sz,f)=>[['crunch',0,0.45,0.35*sz],['thump',0,0.55,80*f,30,0.35*sz],['rumble',0.04,0.4,1.1*sz,260*f],['debris',0.1,0.3,Math.round(8*sz),1*sz]],
+  splash:(sz)=>[['splash',0,0.55,0.6*sz],['thump',0,0.45,110,40,0.25],['debris',0.12,0.14,6,0.8]],
+  acid:(dur)=>[['sizzle',0,0.32,dur],['splash',0,0.25,0.3],['crackle',0.1,0.2,dur*0.6]],
+  fire:(sz,f)=>[['roar',0,0.5,0.9*sz,f],['thump',0,0.42,100,40,0.22*sz],['crack',0,0.15,1400],['crackle',0.15,0.2,0.8*sz]],
+  void:(dur,f)=>[['swell',0,0.5,dur,200*f,2600*f],['thump',dur,0.9,60*f,22,0.7],['rumble',dur,0.4,1.2,300]],
+  metal:(f,sz)=>[['clang',0,0.3,f,0.9*sz],['thump',0,0.4,110,45,0.18],['crack',0,0.15,2600]],
+  web:(f)=>[['thwip',0,0.4,f],['thump',0,0.45,160,60,0.14],['splash',0,0.2,0.18]]
+};
+const VOICE={
+  pebble:L.cannon(0.8,1),thumper:L.cannon(1.4,0.9),tri:L.cannon(0.6,1.15).concat([['crack',0.07,0.3,2900],['crack',0.14,0.28,2950]]),
+  scatter:L.mortar(180,0.4),mole:L.seismic(150,0.3),mud:L.toss(300,0.3),hopper:L.cannon(0.9,1.1),needle:L.sniper(4200,0.9),
+  skyfall:L.rocket(0.55,1100),nuke:L.cannon(2,0.7).concat([['rumble',0.1,0.4,1.6,160]]),
+  flak:[['crack',0,0.36,3300],['crack',0.04,0.3,3100],['crack',0.08,0.3,3400],['crack',0.12,0.26,3000],['thump',0,0.4,150,60,0.2]],
+  twin:L.rocket(0.7,1300).concat([['crack',0.09,0.2,1800]]),comet:L.sniper(5200,0.7),quake:L.seismic(70,0.6),wall:L.seismic(110,0.35),
+  frost:L.cannon(0.85,1.3).concat([['clang',0.02,0.05,2600,0.3]]),firework:L.mortar(230,0.55),hydra:L.mortar(160,0.32),meteor:L.rocket(0.6,800),
+  bomber:L.rocket(0.45,900).concat([['whistle',0.1,0.06,1800,1400,0.4]]),fountain:L.mortar(140,0.45),swarm:L.rocket(0.8,1700),seeker:L.rocket(0.9,1000),
+  boomer:L.toss(500,0.45),phantom:L.energy(70,0.4,600),skipper:L.toss(650,0.22),roller:L.toss(220,0.35).concat([['rumble',0.05,0.2,0.6,300]]),
+  sticky:L.toss(380,0.25),grenade:L.toss(450,0.3),napalm:L.flame(520,0.55),acid:L.toss(760,0.26),orbital:L.energy(90,0.5,1900),laser:L.energy(140,0.22,2600),
+  tesla:L.energy(55,0.35,1300),hole:L.energy(40,0.7,300),twister:[['roar',0,0.5,1.1,260],['whoosh',0,0.4,1.2,300,1200],['rumble',0.1,0.35,1.4,160]],
+  emp:L.energy(110,0.3,900),chain:L.mortar(200,0.35).concat([['crackle',0.05,0.15,0.3]]),jack:L.seismic(130,0.22),
+  mjolnir:L.cannon(1.3,0.8).concat([['zap',0.05,0.2,1500,0.2]]),gungnir:L.sniper(3600,1.2),
+  horn:[['roar',0,0.25,1.4,180],['hum',0,0.2,73,1.3],['hum',0.04,0.12,110,1.25]],
+  fenrir:L.toss(260,0.4).concat([['roar',0.05,0.25,0.6,140]]),serpent:L.seismic(95,0.45),surt:L.flame(680,0.7),
+  ragnarok:L.mortar(110,0.6).concat([['rumble',0.1,0.35,1.3,140]]),seed:L.toss(330,0.4),keraunos:L.energy(180,0.18,3400),
+  trident:L.toss(900,0.3).concat([['splash',0.05,0.18,0.3]]),aegis:[['clang',0,0.22,520,1.2],['hum',0,0.1,196,0.7]],
+  medusa:L.energy(62,0.3,700).concat([['sizzle',0.2,0.15,0.4]]),pandora:L.mortar(120,0.5).concat([['crackle',0.1,0.18,0.4]]),
+  greekfire:L.toss(410,0.32).concat([['roar',0.02,0.2,0.4,600]]),helios:L.flame(820,0.8),
+  anvil:L.cannon(1.6,0.85).concat([['clang',0.03,0.12,233,0.8]]),ra:L.energy(75,0.45,2200),scarab:L.mortar(200,0.25).concat([['crackle',0.1,0.2,0.5]]),
+  khopesh:L.toss(560,0.3).concat([['clang',0,0.08,880,0.3]]),excalibur:L.toss(700,0.35).concat([['clang',0.02,0.16,1320,1]]),
+  smashed:L.seismic(52,0.8).concat([['crack',0,0.3,900]]),webshot:L.web(5,800),arccore:L.energy(48,0.55,1100).concat([['roar',0.5,0.2,0.6,900]]),
+  volley:L.volley(10,0.03,1300),disc:L.toss(1100,0.28).concat([['clang',0,0.1,780,0.4]]),thunderstrike:L.energy(85,0.3,1600).concat([['crackle',0.1,0.2,0.3]]),
+  claws:L.toss(1300,0.18).concat([['clang',0,0.08,1250,0.25],['clang',0.05,0.06,1400,0.2]]),portal:[['swell',0,0.35,0.5,300,3200],['hum',0,0.14,98,0.55]],
+  sonic:L.sniper(3000,0.5).concat([['thump',0,0.3,180,70,0.2]])
+};
 const HIT={
-  pebble:['s',220,90,.18],thumper:['s',70,30,.6],tri:['q',520,260,.07],scatter:['q',700,350,.06],mole:['w',90,45,.35],mud:['s',150,60,.25],
-  hopper:['s',300,600,.12],needle:['w',2800,900,.1],skyfall:['w',400,100,.25],nuke:['s',36,18,1.6],flak:['q',900,500,.04],twin:['w',240,80,.2],
-  comet:['s',2600,1300,.25],quake:['s',52,28,.9],wall:['q',160,80,.2],frost:['t',3400,2200,.3],firework:['t',1800,900,.2],hydra:['q',620,210,.1],
-  meteor:['w',130,50,.4],bomber:['s',100,40,.3],fountain:['t',760,380,.1],swarm:['w',340,170,.12],seeker:['q',1500,300,.12],boomer:['t',440,220,.15],
-  phantom:['s',520,65,.6],skipper:['s',840,420,.08],roller:['q',110,55,.3],sticky:['q',2000,1000,.1],grenade:['s',180,60,.3],napalm:['w',160,60,.5],
-  acid:['s',380,95,.35],orbital:['w',1900,95,.5],laser:['w',2400,600,.15],tesla:['w',1100,180,.2],hole:['s',45,180,.5],twister:['t',260,520,.4],
-  emp:['w',1400,70,.5],chain:['q',260,130,.12],jack:['q',330,165,.09],
-  mjolnir:['t',196,98,.6],gungnir:['t',1568,784,.2],horn:['w',147,110,.7],fenrir:['w',95,55,.45],serpent:['s',240,60,.5],surt:['w',85,40,.6],
-  ragnarok:['s',62,31,1.1],seed:['t',660,990,.35],keraunos:['w',3200,160,.3],trident:['s',420,140,.3],aegis:['t',784,1175,.5],medusa:['w',466,117,.5],
-  pandora:['t',1319,330,.3],greekfire:['w',200,90,.35],helios:['t',880,440,.3],anvil:['q',233,220,.6],ra:['t',1245,622,.4],scarab:['q',2600,1300,.05],
-  khopesh:['t',1100,550,.12],excalibur:['t',1760,1175,.7]
+  pebble:I.blast(0.7,1),thumper:I.blast(1.3,0.9),tri:I.blast(0.6,1.2),scatter:I.pops(5,1300,0.4),mole:I.dirt(1,1),mud:I.dirt(0.7,1.3),hopper:I.blast(0.85,1.1),
+  needle:I.blast(0.65,1.4),skyfall:I.bomb(0.6,1.2),nuke:I.heavy(2,0.8),flak:I.pops(3,1700,0.12),twin:I.blast(0.9,1.05),comet:I.ice(2600),quake:I.dirt(1.8,0.6),
+  wall:I.dirt(0.9,0.8),frost:I.ice(3100),firework:I.pops(8,2200,0.5),hydra:I.pops(4,1000,0.25),meteor:I.bomb(0.9,0.85),bomber:I.bomb(1.2,0.75),
+  fountain:I.fire(0.5,700),swarm:I.blast(0.75,1.25),seeker:I.blast(1,1),boomer:I.blast(0.9,0.95),phantom:I.void(0.35,1.3),skipper:I.blast(0.8,1.15),
+  roller:I.blast(1,0.95),sticky:I.heavy(1.1,1.1),grenade:I.blast(1.05,1.05),napalm:I.fire(1.1,500),acid:I.acid(0.9),orbital:I.beam(1.2,0.9),
+  laser:I.beam(0.8,0.5),tesla:I.shock(1400,0.3),hole:I.void(0.6,0.8),twister:I.dirt(1.2,0.7),emp:I.shock(900,0.5),chain:I.blast(0.75,1),jack:I.dirt(0.6,1.1),
+  mjolnir:I.heavy(1.2,1).concat([['zap',0,0.25,1800,0.3]]),gungnir:I.metal(1046,0.8),horn:I.void(0.2,1.6),fenrir:I.blast(0.95,0.9),serpent:I.dirt(1.3,0.75),
+  surt:I.fire(0.8,650),ragnarok:I.bomb(0.8,0.95),seed:I.dirt(1.1,0.9),keraunos:I.shock(2200,0.35),trident:I.splash(1),aegis:I.metal(392,1.2),
+  medusa:I.acid(0.6),pandora:I.pops(6,900,0.35),greekfire:I.fire(0.6,800),helios:I.fire(0.45,900),anvil:I.heavy(1.3,1.2).concat([['clang',0,0.18,233,1.4]]),
+  ra:I.beam(1,0.7),scarab:I.pops(3,1100,0.15),khopesh:I.metal(880,0.6),excalibur:I.metal(1320,1.4),
+  smashed:I.heavy(1.6,0.75).concat([['crunch',0.05,0.5,0.8]]),webshot:I.web(600),arccore:I.beam(1.4,1.1),volley:I.metal(1500,0.25),disc:I.metal(780,0.7),
+  thunderstrike:I.shock(1100,0.6).concat([['thump',0,0.9,55,22,1]]),claws:I.metal(1250,0.35),portal:I.heavy(1.15,0.95),sonic:I.void(0.12,2)
 };
 const hitAt={};
-function playVoice(L){
-  for(const l of L){
-    if(l[0]==='n')noise(l[1],l[2],l[3],l[4],l[5]||'lowpass',l[6]||0.7,l[7]||0);
-    else tone(WV[l[0]],l[1],l[2],l[3],l[4],l[5]||0);
-  }
-}
 const SFX={
-  fire(k){playVoice(VOICE[k]||VOICE.pebble);},
-  hit(k){
+  fire(k){playRec(VOICE[k]||VOICE.pebble,1);},
+  /* a weapon's own impact; bigger blasts play louder, and a burst of many small ones does not pile up */
+  impact(k,r){
     const h=HIT[k];if(!h||!AC||muted)return;
-    const n=AC.currentTime;if(hitAt[k]!=null&&n-hitAt[k]<0.09)return;
-    hitAt[k]=n;tone(WV[h[0]],h[1],h[2],h[3],0.16);
+    const n=AC.currentTime;if(hitAt[k]!=null&&n-hitAt[k]<0.07)return;
+    hitAt[k]=n;playRec(h,clamp(0.55+(r||30)/110,0.5,1.15));
   },
+  hit(k){SFX.impact(k,30);},
   boom(s,style){
-    if(style==='pop'||style==='star'){noise(0.25,0.55,3500,300);tone('sine',160,50,0.2,0.5);noise(0.05,0.4,6000,2000,'highpass');return;}
-    if(style==='pierce'){noise(0.2,0.5,8000,1500,'highpass');tone('sawtooth',1900,140,0.28,0.18);tone('sine',140,40,0.3,0.6);noise(0.3,0.4,2500,200);return;}
-    if(style==='ice'){noise(0.3,0.5,9000,2500,'highpass');[2400,3100,3900].forEach((f,i)=>tone('sine',f,f*0.7,0.25,0.07,i*0.03));tone('sine',130,40,0.3,0.6);noise(0.3,0.4,2000,200);return;}
-    if(style==='acid'){noise(0.9,0.3,5000,2500,'highpass');noise(0.4,0.4,700,150);tone('sine',300,90,0.3,0.2);return;}
-    if(style==='water'){noise(0.5,0.5,1800,300,'bandpass',0.8);noise(0.35,0.35,5000,1500,'highpass');tone('sine',180,60,0.3,0.45);return;}
-    if(style==='void'){tone('sine',60,220,0.12,0.6);tone('sine',240,30,0.8,0.8,0.1);noise(0.7,0.5,3000,80,'lowpass',0.7,0.1);return;}
-    noise(0.5+s*0.9,0.5+s*0.4,2400-s*900,60);tone('sine',110-s*30,28,0.5+s*0.6,0.85);
-    noise(0.12,0.5,5000,800,'bandpass',1);
-    for(let i=0;i<3;i++)noise(0.05,0.1,3000,1400,'bandpass',2,rand(0.25,0.7));
-    if(style==='big'||style==='nuke'){tone('sine',55,24,1.4,0.7,0.05);noise(1.6,0.3,300,50,'lowpass',0.7,0.1);}
-    if(style==='nuke'){tone('sine',40,20,2.6,0.8,0.1);noise(3,0.35,220,40,'lowpass',0.7,0.2);noise(0.5,0.6,6000,400,'lowpass',0.7);}
-    if(style==='dirt')noise(0.8,0.4,500,90,'lowpass',0.7,0.05);
+    if(style==='pop'||style==='star'){playRec(I.pops(2,1500,0.08),0.8);return;}
+    if(style==='pierce'){playRec(I.beam(0.8,0.4),0.8);return;}
+    if(style==='ice'){playRec(I.ice(2800),0.8);return;}
+    if(style==='acid'){playRec(I.acid(0.8),0.8);return;}
+    if(style==='void'){playRec(I.void(0.5,1),0.9);return;}
+    if(style==='water'){playRec(I.splash(0.9),0.9);return;}
+    if(style==='sonic'){playRec(I.void(0.1,1.8),0.8);return;}
+    playRec(style==='nuke'?I.heavy(2,0.8):style==='big'?I.heavy(1.1,1):style==='dirt'?I.dirt(0.9,1):I.blast(0.5+s*0.6,1),0.9);
   },
-  dirt(){noise(0.55,0.55,700,90);tone('sine',90,40,0.3,0.4);noise(0.2,0.3,1200,300,'bandpass',1.5,0.05);},
-  bounce(){tone('sine',240,520,0.11,0.3);noise(0.05,0.2,2500,900,'bandpass',2);},
-  split(){tone('square',900,300,0.12,0.1);noise(0.1,0.25,4000,1500,'highpass');},
-  burst(){noise(0.3,0.5,5000,600);for(let i=0;i<6;i++)noise(0.04,0.12,6000,3000,'bandpass',3,rand(0.1,0.6));tone('sine',220,70,0.2,0.4);},
-  drill(){noise(0.09,0.22,520,240,'bandpass',3);},
-  flare(){tone('sine',1200,500,0.3,0.15);noise(0.4,0.2,3000,6000,'bandpass',1.5);},
-  tick(){tone('square',1400,1100,0.03,0.04);},
-  beep(){tone('square',1900,1900,0.05,0.07);},
-  lock(){tone('square',1200,1200,0.06,0.07);tone('square',1600,1600,0.06,0.07,0.1);tone('square',2000,2000,0.1,0.07,0.2);},
-  engine(){tone('sawtooth',58,72,0.55,0.2);noise(0.55,0.12,320,200);},
-  plane(){tone('sawtooth',95,80,3.2,0.14);tone('sawtooth',143,120,3.2,0.07);noise(3.2,0.12,500,300,'bandpass',1);},
-  thud(){tone('sine',90,40,0.15,0.4);noise(0.1,0.2,500,120);},
-  crack(){noise(0.12,0.3,2600,700,'bandpass',1.5);tone('square',300,90,0.08,0.08);},
+  dirt(){playRec(I.dirt(0.7,1),0.7);},
+  bounce(){PR.thump(0,0.3,150,60,0.08);PR.crunch(0,0.12,0.08);},
+  split(){PR.crack(0,0.22,2200);PR.whoosh(0,0.12,0.15,900,2500);},
+  burst(){PR.pops(0,0.4,7,0.4,1900);PR.crack(0,0.25,2400);},
+  drill(){noise(0.09,0.2,520,240,'bandpass',3,0,{drive:1});},
+  flare(){PR.whoosh(0,0.2,0.4,1500,4200);PR.crackle(0.05,0.12,0.3);},
+  tick(){noise(0.012,0.05,4200,2500,'bandpass',2,0,{att:0.0005});},
+  beep(){tone('sine',2400,2400,0.045,0.05);},
+  lock(){[0,0.1,0.2].forEach(d=>tone('sine',1750,1750,0.05,0.05,d));},
+  charge(dur){PR.hum(0,0.18,60,dur);PR.crackle(dur*0.3,0.16,dur*0.7);},
+  engine(){tone('sawtooth',52,66,0.55,0.16,0,{lp:[240,520]});noise(0.55,0.12,320,200,'lowpass',0.7,0,{brown:1});},
+  plane(){tone('sawtooth',95,80,3.2,0.12,0,{lp:[600,500]});tone('sawtooth',143,120,3.2,0.06,0,{lp:[800,600]});noise(3.2,0.12,500,300,'bandpass',1);},
+  bombfall(){PR.whistle(0,0.09,rr(1700,2000),rr(700,900),0.9);},
+  thud(){PR.thump(0,0.4,90,40,0.15);},
+  crack(){PR.crunch(0,0.22,0.15);noise(0.12,0.2,2600,700,'bandpass',1.5);},
   crackle(){noise(0.03,0.06,3200,1500,'bandpass',3);},
   sizzle(){noise(0.25,0.1,6000,3500,'highpass');},
   gust(){noise(0.5,0.18,500,1500,'bandpass',1.6);},
-  zap(){for(let i=0;i<4;i++){noise(0.08,0.4,7000,2000,'highpass',0.7,i*0.09);tone('sawtooth',rand(700,1500),rand(100,300),0.1,0.12,i*0.09);}},
-  beam(){tone('sawtooth',90,40,0.9,0.5);tone('sine',1800,200,0.6,0.2);noise(0.9,0.6,6000,200);tone('sine',60,28,1,0.8);},
-  emp(){tone('sawtooth',1400,60,0.7,0.2);tone('sine',90,40,0.5,0.6);noise(0.4,0.3,8000,1000,'highpass');},
-  quake(){tone('sine',48,26,1.3,0.9);noise(1.3,0.6,260,60);for(let i=0;i<6;i++)noise(0.08,0.2,900,300,'bandpass',2,rand(0.1,1.1));},
-  voidIn(){tone('sine',260,50,1.7,0.35);tone('sine',390,70,1.7,0.18);noise(1.7,0.2,300,2400,'bandpass',2);},
-  strike(){noise(0.1,0.8,9000,1200,'highpass');tone('sawtooth',2400,120,0.25,0.25);noise(1.6,0.6,600,50,'lowpass',0.7,0.05);tone('sine',70,28,1.2,0.6,0.05);},
-  thunder(){noise(1.8,0.5,500,50,'lowpass',0.7,0.25);tone('sine',70,30,1.4,0.5,0.25);noise(0.12,0.35,5000,800,'bandpass',1,0.2);},
-  block(){tone('triangle',880,660,0.25,0.14);tone('triangle',1320,990,0.25,0.08);noise(0.08,0.3,6000,2000,'highpass');},
-  coin(){tone('triangle',1319,1319,0.08,0.12);tone('triangle',1760,1760,0.22,0.12,0.08);},
-  medal(){[784,988,1175,1568].forEach((f,i)=>tone('triangle',f,f,0.2,0.14,i*0.09));},
-  turn(){tone('sine',660,660,0.09,0.1);tone('sine',880,880,0.14,0.1,0.09);},
-  win(){[523,659,784,1047].forEach((f,i)=>tone('triangle',f,f,0.24,0.2,i*0.13));},
-  lose(){[392,330,262].forEach((f,i)=>tone('triangle',f,f,0.3,0.2,i*0.18));}
+  tornado(){playRec([['roar',0,0.5,3.4,220],['rumble',0,0.5,3.6,140],['whoosh',0.2,0.3,3,300,900]],1);},
+  whoosh(k){PR.whoosh(0,0.35*k,0.6,250,1400);},
+  slam(){playRec(I.heavy(0.9,1),1);},
+  portal(){PR.swell(0,0.3,0.55,260,3000);PR.hum(0,0.12,90,0.9);},
+  zap(){PR.zap(0,0.35,1300,0.25);PR.crackle(0,0.25,0.4);},
+  beam(){playRec(I.beam(1.3,1),1);},
+  emp(){playRec(I.shock(900,0.5),1);},
+  quake(){playRec([['rumble',0,0.8,1.4,200],['thump',0,0.8,48,26,1.2],['crunch',0.1,0.35,1]],1);},
+  voidIn(){PR.swell(0,0.4,1.6,150,2400);PR.hum(0,0.12,40,1.6);},
+  thunder(){noise(1.8,0.5,500,50,'lowpass',0.7,0.25,{brown:1,send:0.5});tone('sine',70,30,1.4,0.5,0.25,{drive:1});noise(0.12,0.35,5000,800,'bandpass',1,0.2);},
+  strike(){PR.crack(0,0.8,3600);PR.zap(0,0.4,2400,0.25);noise(1.6,0.6,600,50,'lowpass',0.7,0.05,{brown:1,send:0.5});tone('sine',70,28,1.2,0.6,0.05,{drive:1});},
+  block(){PR.clang(0,0.22,520,0.6);noise(0.08,0.25,6000,2000,'highpass');},
+  coin(){PR.clang(0,0.08,1480,0.35);},
+  medal(){PR.clang(0,0.12,784,0.9);PR.clang(0.12,0.1,1175,0.9);},
+  turn(){tone('sine',440,440,0.12,0.06,0,{att:0.01});tone('sine',660,660,0.16,0.05,0.1,{att:0.01});},
+  // brass-like swells: a major chord for a win, a falling minor one for a loss
+  win(){[262,330,392,523].forEach((f,i)=>tone('sawtooth',f,f,0.9,0.07,i*0.08,{att:0.12,lp:[500,2400],send:0.4}));},
+  lose(){[311,247,196].forEach((f,i)=>tone('sawtooth',f,f*0.97,0.9,0.07,i*0.16,{att:0.1,lp:[1200,300],send:0.4}));}
 };
+/* the rush of air round the leading shell, pitched by its speed */
 function whistle(){
   if(!AC||muted){whistleStop();return;}
   let lead=null;for(const p of projs)if(p.delay<=0&&!p.drill&&!p.stuck&&!p.rolling&&!p.burrowing){lead=p;break;}
   try{
     if(!whis){
-      const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=900;g.gain.value=0.0001;
-      o.connect(g);g.connect(master);o.start();whis={o,g};
+      const s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;
+      const f=AC.createBiquadFilter();f.type='bandpass';f.Q.value=3;f.frequency.value=900;
+      const g=AC.createGain();g.gain.value=0.0001;s.connect(f);f.connect(g);g.connect(master);s.start();whis={s,f,g};
     }
     const t=AC.currentTime;
     if(lead){
-      whis.o.frequency.setTargetAtTime(clamp(1150-lead.vy*1.7,320,1800),t,0.05);
-      whis.g.gain.setTargetAtTime(lead.vy>0?0.05:0.014,t,0.08);
+      const sp=Math.hypot(lead.vx,lead.vy);
+      whis.f.frequency.setTargetAtTime(clamp(500+sp*3.2,500,3600),t,0.05);
+      whis.g.gain.setTargetAtTime(clamp(sp/9000,0.004,0.06)*(lead.vy>0?1.6:1),t,0.08);
     }else whis.g.gain.setTargetAtTime(0.0001,t,0.03);
   }catch(e){}
 }
 function whistleStop(){
   if(!whis)return;
-  try{whis.g.gain.setTargetAtTime(0.0001,AC.currentTime,0.03);whis.o.stop(AC.currentTime+0.25);}catch(e){}
+  try{whis.g.gain.setTargetAtTime(0.0001,AC.currentTime,0.03);whis.s.stop(AC.currentTime+0.25);}catch(e){}
   whis=null;
 }
 

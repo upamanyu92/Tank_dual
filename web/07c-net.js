@@ -4,7 +4,7 @@
    cross the link: aim, weapon choice, moves and the shot itself. To be safe against any drift, the host also
    sends its full state at the start of every turn and the guest adopts it. Messages are one JSON object per
    line; the Android side (MainActivity) carries the lines over an RFCOMM socket and knows nothing about them. */
-const PROTO=1;
+const PROTO=2;
 const NET={drift:0,on:false,role:null,want:null,me:0,peer:'',cols:['#ffb347','#5ad1c8'],guest:null,q:[],snaps:{},syncOver:false,tx:null,last:0,pingT:0,aimT:0,aimDue:false};
 const btBridge=()=>{const b=bridge();try{return b&&typeof b.btSupported==='function'&&b.btSupported()?b:null;}catch(e){return null;}};
 function netSend(o){
@@ -15,10 +15,11 @@ function netSend(o){
 /* the world both screens will use: as wide as the narrower screen allows, with room for the larger controls */
 function netWorld(dims){
   let a=1e9;for(const d of dims)a=Math.min(a,d[0]/Math.max(1,d[1]));
+  // each phone: [page width, height, how far its controls reach in from the sides, and up from the bottom]
   let w,h;
   if(a>=700/430){h=430;w=clamp(Math.round(h*a),700,1100);}else{w=700;h=clamp(Math.round(w/a),430,640);}
   let fl=0,side=0;
-  for(const d of dims){const s=Math.min(d[0]/w,d[1]/h),bar=d[1]<340?52:58;fl=Math.max(fl,Math.max(60,Math.ceil(bar/s)+2));side=Math.max(side,Math.max(95,Math.ceil(70/s)+34));}
+  for(const d of dims){const s=Math.min(d[0]/w,d[1]/h),bar=d[3]||(d[1]<340?52:58),sd=d[2]||70;fl=Math.max(fl,Math.max(60,Math.ceil(bar/s)+2));side=Math.max(side,Math.max(95,Math.ceil(sd/s)+34));}
   return {W:w,H:h,FLOOR:h-fl,SIDE:side,EXT:Math.round(w*0.36)};
 }
 /* state travels as whole numbers so both phones hold exactly the same values afterwards */
@@ -35,18 +36,18 @@ function packState(){
   const g=new Uint8Array((W+1)*2);
   for(let i=0;i<=W;i++){const v=Math.round(ground[i]*16);g[i*2]=v&255;g[i*2+1]=(v>>8)&255;}
   return {cur,wv:windVal,rv:rainVal,gr:GR.s,g:b64(g),b:packBits(bare),i:packBits(ice),
-    t:tanks.map(t=>({x:t.x,sc:t.score,dm:t.dmg,mv:t.moves,w:t.weapons.slice(),sel:t.sel,sh:t.shield,st:t.stone,a:t.angle,p:t.power}))};
+    t:tanks.map(t=>({x:t.x,sc:t.score,dm:t.dmg,mv:t.moves,w:t.weapons.slice(),sel:t.sel,sh:t.shield,st:t.stone,wb:t.web|0,a:t.angle,p:t.power}))};
 }
 function unpackState(s){
   // for diagnostics: did this phone's own run of the turn end up anywhere different from the host's?
-  if(tanks.length===2&&turnNo>0){const m=packState();if(m.g!==s.g||m.gr!==s.gr||m.cur!==s.cur||m.t.some((q,i)=>q.sc!==s.t[i].sc||q.x!==s.t[i].x))NET.drift++;}
+  if(tanks.length===2&&turnNo>0){canonState();const m=packState(),d=[];if(m.g!==s.g)d.push('ground');if(m.gr!==s.gr)d.push('stream');if(m.cur!==s.cur)d.push('turn');m.t.forEach((q,i)=>{if(q.sc!==s.t[i].sc)d.push('score'+i+' '+q.sc+'/'+s.t[i].sc);if(q.x!==s.t[i].x)d.push('x'+i+' '+q.x+'/'+s.t[i].x);});if(d.length){NET.drift++;(NET.log=NET.log||[]).push(turnNo+' '+NET.lastKey+': '+d.join(', '));}}
   cur=s.cur;windVal=s.wv;wind=windVal*WINDK;rainVal=s.rv;GR.s=s.gr|0;
   const g=unb64(s.g);
   for(let i=0;i<=W&&i*2+1<g.length;i++)ground[i]=(g[i*2]|(g[i*2+1]<<8))/16;
   unpackBits(s.b,bare);unpackBits(s.i,ice);
   s.t.forEach((q,i)=>{
     const t=tanks[i];
-    t.x=t.tx=q.x;t.y=gy(t.x);t.tilt=slopeAt(t.x);t.fall=0;t.score=q.sc;t.dmg=q.dm;t.moves=q.mv;t.weapons=q.w.slice();t.shield=q.sh;t.stone=q.st;
+    t.x=t.tx=q.x;t.y=gy(t.x);t.tilt=slopeAt(t.x);t.fall=0;t.score=q.sc;t.dmg=q.dm;t.moves=q.mv;t.weapons=q.w.slice();t.shield=q.sh;t.stone=q.st;t.web=q.wb|0;
     if(i!==NET.me){t.sel=q.sel;t.angle=q.a;t.power=q.p;}
     t.sel=clamp(t.sel,0,Math.max(0,t.weapons.length-1));
   });
@@ -65,7 +66,7 @@ function netOpen(role,peer){
   NET.last=NET.pingT=performance.now();
   SFX.turn();vib([20,40,20]);
   if(role==='guest'){
-    netSend({t:'hello',v:PROTO,rw:RW,rh:RH,col:COLS[0]});
+    {const g=ctlGeom(RW,RH);netSend({t:'hello',v:PROTO,rw:RW,rh:RH,cs:Math.ceil(g.side),cb:Math.ceil(g.bar),col:COLS[0]});}
     btView('wait');$('btStatus').textContent='Connected to '+NET.peer+'. Waiting for the host to choose a battlefield.';
   }else $('btStatus').textContent='Connected to '+NET.peer+'. Setting up.';
 }
@@ -77,7 +78,7 @@ function netRecv(line){
     case 'hello':
       if(NET.role!=='host')break;
       if(m.v!==PROTO){netSend({t:'bye',why:'version'});netClosed('version');break;}
-      NET.guest={rw:+m.rw||RW,rh:+m.rh||RH,col:String(m.col||'')};
+      NET.guest={rw:+m.rw||RW,rh:+m.rh||RH,cs:+m.cs||0,cb:+m.cb||0,col:String(m.col||'')};
       openPicker({ai:false,net:true,k:1});
       break;
     case 'start':{
@@ -126,7 +127,7 @@ function netFire(){
 function netStart(id){
   if(!NET.on||NET.role!=='host')return;
   sceneChoice=id;
-  const idx=pickScene(),g=NET.guest||{rw:RW,rh:RH,col:''},world=netWorld([[RW,RH],[g.rw,g.rh]]),seed=(Math.random()*2147483647)|0;
+  const mine=ctlGeom(RW,RH),idx=pickScene(),g=NET.guest||{rw:RW,rh:RH,col:''},world=netWorld([[RW,RH,mine.side,mine.bar],[g.rw,g.rh,g.cs,g.cb]]),seed=(Math.random()*2147483647)|0;
   NET.cols=[COLS[0],g.col&&g.col!==COLS[0]?g.col:(COLS[0]==='#5ad1c8'?'#ffb347':'#5ad1c8')];
   NET.q=[];NET.snaps={};
   newGame({ai:false,net:true,k:1},{scene:idx,seed,world});

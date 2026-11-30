@@ -51,6 +51,7 @@ function aimLabels(){
   const t=tanks[cur];if(!t)return;
   $('angv').textContent=Math.round(t.angle<=90?t.angle:180-t.angle)+'°';
   $('powv').textContent=Math.round(t.power);
+  sliderVals(t);
 }
 function refreshUI(){
   updateHud();
@@ -71,7 +72,8 @@ function refreshUI(){
   });
   if(selEl&&selEl.scrollIntoView){try{selEl.scrollIntoView({inline:'nearest',block:'nearest'});}catch(e){}}
   ['aUp','aDn','pUp','pDn','fire'].forEach(id=>{$(id).disabled=!human;});
-  $('mvl').disabled=$('mvr').disabled=!human||t.moves<=0||t.stone>0;
+  $('padA').classList.toggle('off',!human);$('padP').classList.toggle('off',!human);
+  $('mvl').disabled=$('mvr').disabled=!human||t.moves<=0||t.stone>0||t.web>0;
   $('mvlc').textContent=$('mvrc').textContent='MOVE '+shown.moves;
   aimLabels();
 }
@@ -89,7 +91,7 @@ function doMove(t,dir){
 }
 function move(dir){
   if(!isHumanTurn())return;const t=tanks[cur];
-  if(t.moves<=0||t.stone>0||Math.abs(t.x-t.tx)>0.5)return;
+  if(t.moves<=0||t.stone>0||t.web>0||Math.abs(t.x-t.tx)>0.5)return;
   audio();if(mode.net)netSend({t:'mv',n:turnNo,d:dir});
   doMove(t,dir);vib([12,30,12,30,12]);
 }
@@ -126,7 +128,7 @@ $('snd').addEventListener('click',()=>{
 if(!canVib){haptic=false;$('hap').textContent='Haptics: n/a';$('hap').disabled=true;}
 $('hap').addEventListener('click',()=>{haptic=!haptic;$('hap').textContent='Haptics: '+(haptic?'on':'off');vib(30);});
 
-const OVERLAYS=['menu','over','pause','pick','arms','rew','bt','prof','lost'];
+const OVERLAYS=['menu','over','pause','pick','arms','rew','bt','prof','lost','ctl'];
 function showOnly(id){OVERLAYS.forEach(o=>$(o).classList.toggle('hide',o!==id));}
 function toMenu(){
   if(NET.on||NET.want)netLeave();
@@ -198,12 +200,14 @@ function openArms(){
     d.appendChild(armIcons[k]||(armIcons[k]=shellIcon(k,88,56)));
     const w=WEAPONS[k],c=CLASSES[w.cls];
     t.appendChild(el('b',null,w.name));t.appendChild(el('small',null,w.info));
-    t.appendChild(el('em','cls '+w.cls,c.name+' · '+c.note+(w.d?' · up to '+w.d:'')));d.appendChild(t);box.appendChild(d);
+    t.appendChild(el('em','cls '+w.cls,c.name+' · '+c.note+(w.pts?' · up to '+w.pts+' pts'+(w.count||w.split||w.disc||w.claws||w.rings||w.rain||w.plane||w.fount||w.chain?' a hit':''):'')));d.appendChild(t);box.appendChild(d);
   };
+  box.appendChild(el('div','sech','Heroes · '+HEROKEYS.length));
+  HEROKEYS.forEach(add);
   box.appendChild(el('div','sech','Myth and legend · '+MYTHKEYS.length));
   MYTHKEYS.forEach(add);
-  box.appendChild(el('div','sech','Classic · '+(WKEYS.length-MYTHKEYS.length)));
-  WKEYS.forEach(k=>{if(WEAPONS[k].pack!=='myth')add(k);});
+  box.appendChild(el('div','sech','Classic · '+(WKEYS.length-MYTHKEYS.length-HEROKEYS.length)));
+  WKEYS.forEach(k=>{if(!WEAPONS[k].pack)add(k);});
   showOnly('arms');
 }
 $('quit').addEventListener('click',()=>{vib(8);toMenu();});
@@ -254,6 +258,7 @@ document.addEventListener('visibilitychange',()=>{
 /* hooks for the Android wrapper */
 window.__insets=(l,t,r,b)=>{INS.l=+l||0;INS.t=+t||0;INS.r=+r||0;INS.b=+b||0;fit();};
 window.__back=()=>{
+  if(!$('ctl').classList.contains('hide')){closeCtl();return 'handled';}
   if(['pick','arms','rew','bt','prof','lost'].some(id=>!$(id).classList.contains('hide'))){toMenu();return 'handled';}
   if(state==='menu')return 'exit';
   if(state==='over'){toMenu();return 'handled';}
@@ -297,6 +302,8 @@ window.__game={
   },
   newGame,update,simStep,fire,render,WKEYS,scenes:SCENES.map(s=>s.id),openPicker,openArms,openProfile,openBt,CLASSES,TIERS,sim,airPush,
   setRain(v){rainVal=clamp(Math.round(v),0,100);updateHud();setAmb();},
+  PK,PTS,ptsOf,PR:Object.keys(PR),renderSound:(kind,k)=>renderRec(kind==='hit'?HIT[k]:VOICE[k]),
+  ctl:{get:()=>JSON.parse(JSON.stringify(CTL)),set(o){CTL=Object.assign({},CTL_DEF,o);saveCtl();if(state==='menu')relayout();else applyControls();},geom:()=>CG,open:openCtl,close:closeCtl,reset(){CTL=Object.assign({},CTL_DEF);saveCtl();relayout();}},
   strike(x){ents.push(mkStrike(x));state='storm';pause=0;},
   tiers:{open:tierOpen,wins:tierWins,note:tierNote,goals:goalState,goalTotal},
   net:{NET,recv:netRecv,start:netStart,world:netWorld,pack:packState,pump:netPump,

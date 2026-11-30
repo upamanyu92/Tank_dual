@@ -1,7 +1,8 @@
 /* ---------- core: constants, helpers, shared state ---------- */
 const $=id=>document.getElementById(id);
 let W=900,H=430,FLOOR=370,EXT=324,GV=260;
-const G=260,BL=30,PV=24,ZMIN=0.6,TAU=6.2832;
+/* TS: tank drawing scale; the barrel pivot (PV) and barrel length (BL) shrink with it */
+const G=260,TS=0.84,BL=30*TS,PV=24*TS,ZMIN=0.6,TAU=6.2832;
 const cv=$('cv'),ctx=cv.getContext('2d'),root=$('root'),gameEl=$('game');
 const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 const bg=mkCanvas(2,2),terr=mkCanvas(2,2);
@@ -26,6 +27,10 @@ const gpick=a=>a[Math.floor(grnd()*a.length)];
 /* the simulation always advances in steps of this size, whatever the screen's refresh rate */
 const STEP=1/60;
 let simAcc=0,turnNo=0;
+/* Scores run on a 1 to 500 points-per-hit scale. PK is how many points a typical match is worth for every point
+   it was worth before that scale, so every score threshold (goals, stars, missions, medals) is written as its old
+   value times PK and stays just as hard to reach. */
+const PK=3.5,PKR=x=>Math.round(x*PK/10)*10;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*1.15;
 /* small seeded generator so a backdrop can be repainted identically */

@@ -35,7 +35,7 @@ const WEAPONS={
   laser:{name:'Laser',info:'Instant straight beam',r:14,d:36,hitscan:true,boom:'pierce'},
   tesla:{name:'Tesla Coil',info:'Lightning arcs to nearby tanks',r:18,d:30,arc:190,boom:'pierce'},
   hole:{name:'Singularity',info:'Pulls everything in, then implodes',r:48,d:44,vortex:true,boom:'void'},
-  twister:{name:'Twister',info:'Tornado that runs along the ground',r:8,d:28,twist:true,boom:'none'},
+  twister:{name:'F5 Tornado',info:'Giant funnel that hurls tanks into the air',r:8,d:28,twist:true,boom:'none'},
   emp:{name:'Shock Pulse',info:'Wide shock ring, no crater',r:130,d:26,pulse:true,boom:'emp'},
   chain:{name:'Chain Charge',info:'Five blasts march forward',r:22,d:14,chain:5,boom:'fire'},
   jack:{name:'Jackhammer',info:'Pounds one spot four times',r:20,d:12,hop:4,boom:'pop'},
@@ -59,11 +59,39 @@ const WEAPONS={
   ra:{name:'Eye of Ra',info:'Sun beam sweeps across the ground',r:10,d:30,sweep:96,boom:'none',pack:'myth'},
   scarab:{name:'Scarab Swarm',info:'Five beetles scuttle to the enemy',r:14,d:7,split:5,kids:['scarabkid'],kidRunner:110,boom:'pop',pack:'myth'},
   khopesh:{name:'Khopesh',info:'Cuts through a hill and flies on',r:28,d:34,cleave:true,boom:'pop',pack:'myth'},
-  excalibur:{name:'Excalibur',info:'Strikes the earth, light races both ways',r:130,d:28,slash:true,boom:'none',pack:'myth'}
+  excalibur:{name:'Excalibur',info:'Strikes the earth, light races both ways',r:130,d:28,slash:true,boom:'none',pack:'myth'},
+  /* hero pack: original weapons in the spirit of comic-book powers; names and looks are our own */
+  smashed:{name:'Smashed',info:'Seismic slam: wide crater, rock spikes, heavy damage',r:74,d:60,slam:true,boom:'big',pack:'hero'},
+  webshot:{name:'WebShot',info:'Web volley that sticks and pins the tank next turn',r:16,d:6,count:5,spread:1.7,fast:1.18,web:true,boom:'web',pack:'hero'},
+  arccore:{name:'Arc Core',info:'Sustained heat beam that burns straight through',r:16,d:50,hitscan:true,ray:'heat',boom:'pierce',pack:'hero'},
+  volley:{name:'Alloy Volley',info:'Ten piercing arrows in a tight arc',r:11,d:10,count:10,spread:0.42,tight:1,fast:1.3,pierce:true,boom:'pop',pack:'hero'},
+  disc:{name:'Ricochet Disc',info:'Steel disc that rebounds for up to three hits, 50 points each',r:12,d:12,disc:3,lowg:0.45,bounce:4,rest:0.82,fast:1.12,boom:'pop',pack:'hero'},
+  thunderstrike:{name:'Thunder Strike',info:'Marks the ground, then calls down a lightning blast',r:46,d:45,callbolt:true,boom:'none',pack:'hero'},
+  claws:{name:'Kinetic Claws',info:'Three ripping slashes where it lands',r:10,d:14,claws:3,fast:1.3,lowg:0.7,boom:'none',pack:'hero'},
+  portal:{name:'Portal Drop',info:'Opens a rift that drops a heavy core from the sky',r:40,d:48,portal:true,boom:'none',pack:'hero'},
+  sonic:{name:'Sonic Pulse',info:'Three spreading shock rings that shove tanks',r:20,d:18,rings:3,boom:'sonic',pack:'hero'}
 };
 const WKEYS=Object.keys(WEAPONS);
 WKEYS.forEach(k=>{WEAPONS[k].key=k;});
-const MYTHKEYS=WKEYS.filter(k=>WEAPONS[k].pack==='myth');
+const MYTHKEYS=WKEYS.filter(k=>WEAPONS[k].pack==='myth'),HEROKEYS=WKEYS.filter(k=>WEAPONS[k].pack==='hero');
+/* Points, on a 1 to 500 scale: what one full-strength blast or hit of each weapon is worth. A blast that only
+   clips a tank pays the same share of these as it does of the damage. Light shells sit around 20-30, multi-hit
+   weapons count each hit, heavy and special weapons reach about 120, and the biggest climb towards 500. */
+const PTS={
+  pebble:28,thumper:120,tri:25,scatter:30,mole:90,mud:20,hopper:70,needle:110,skyfall:40,nuke:480,flak:18,twin:60,comet:90,quake:160,wall:20,
+  frost:80,firework:20,hydra:15,meteor:45,bomber:50,fountain:20,swarm:45,seeker:100,boomer:80,phantom:100,skipper:70,roller:90,sticky:130,
+  grenade:100,napalm:20,acid:15,orbital:400,laser:110,tesla:100,hole:200,twister:120,emp:90,chain:35,jack:30,
+  mjolnir:140,gungnir:110,horn:70,fenrir:100,serpent:110,surt:30,ragnarok:35,seed:25,keraunos:120,trident:45,aegis:0,medusa:90,pandora:30,
+  greekfire:20,helios:30,anvil:150,ra:160,scarab:30,khopesh:90,excalibur:180,
+  smashed:125,webshot:15,arccore:120,volley:25,disc:50,thunderstrike:220,claws:40,portal:160,sonic:55
+};
+WKEYS.forEach(k=>{WEAPONS[k].pts=PTS[k];});
+/* points for dmg damage done by weapon key; no key (weather) pays three points per point of damage */
+function ptsOf(key,dmg){
+  const w=key&&WEAPONS[key];
+  const r=w&&w.d>0?w.pts/w.d:3;
+  return clamp(Math.round(dmg*r),1,500);
+}
 /* Weapon classes. Each has its own way of dealing damage and its own answer to the weather.
    core: share of the blast reach that does full damage; exp: how fast it falls away past that (1 is a straight
    line, higher is sharper); floor: least share anything inside the reach takes; wind and rain: how hard each
@@ -88,6 +116,8 @@ const CLASSOF={
   fire:['fountain','napalm','acid','surt','greekfire','helios'],
   status:['mud','wall','horn','seed','trident','aegis','medusa']
 };
+CLASSOF.heavy.push('smashed','portal');CLASSOF.status.push('webshot','sonic');CLASSOF.beam.push('arccore','thunderstrike');
+CLASSOF.shell.push('volley','disc');CLASSOF.crawler.push('claws');
 for(const c in CLASSOF)for(const k of CLASSOF[c])WEAPONS[k].cls=c;
 const kidOf=w=>w._kid||(w._kid={r:w.r,d:w.d,boom:w.boom,key:w.key,cls:w.cls});
 /* what Pandora's Jar can throw out */
@@ -95,10 +125,11 @@ const PANDORA=['bomblet','fireball','star','rock','bomb','hydra3','drone','scara
 const speedOf=(pw,w)=>(130+pw*4.5)*(w.fast||1);
 /* how many past positions to keep for a streak, per shell kind */
 const STREAK={tri:9,needle:16,hopper:7,skyfall:6,flak:5,comet:14,boomer:8,phantom:10,star:6,skipper:5,meteor:6,seeker:4,
-  gungnir:14,trident:8,khopesh:7,excalibur:10,ragnarok:6,mjolnir:6};
+  gungnir:14,trident:8,khopesh:7,excalibur:10,ragnarok:6,mjolnir:6,volley:7,webshot:10,disc:9,claws:8,sonic:12};
 const STREAKCOL={needle:'90,215,255',tri:'255,212,90',skyfall:'255,80,110',hopper:'120,190,255',flak:'255,170,80',comet:'150,225,255',
   boomer:'230,190,130',phantom:'120,255,220',skipper:'200,225,255',meteor:'255,160,60',seeker:'255,200,120',
-  gungnir:'255,225,150',trident:'120,225,255',khopesh:'240,200,120',excalibur:'200,225,255',ragnarok:'255,110,60',mjolnir:'150,200,255'};
+  gungnir:'255,225,150',trident:'120,225,255',khopesh:'240,200,120',excalibur:'200,225,255',ragnarok:'255,110,60',mjolnir:'150,200,255',
+  volley:'215,225,235',webshot:'245,248,255',disc:'90,230,220',claws:'170,230,255',sonic:'200,230,255'};
 /* additive glow drawn under a shell: [sprite, size, alpha] */
 const GLOW={tri:['glow',18,0.9],needle:['blue',24,0.9],skyfall:['red',36,0.9],hopper:['blue',20,0.35],thumper:['glow',16,0.4],
   comet:['blue',30,0.9],frost:['blue',18,0.6],fireball:['fire',22,0.95],hole:['purple',30,0.9],tesla:['blue',24,0.8],emp:['blue',20,0.7],
@@ -107,13 +138,14 @@ const GLOW={tri:['glow',18,0.9],needle:['blue',24,0.9],skyfall:['red',36,0.9],ho
   seeker:['glow',14,0.5],chain:['glow',12,0.6],
   mjolnir:['blue',24,0.6],gungnir:['glow',16,0.6],fenrir:['red',14,0.4],surt:['fire',28,0.9],ragnarok:['red',34,0.9],seed:['green',16,0.5],
   trident:['blue',18,0.5],pandora:['purple',20,0.7],greekfire:['glow',14,0.6],helios:['glow',36,0.95],ra:['glow',26,0.9],
-  scarab:['blue',14,0.4],excalibur:['blue',22,0.7],anvil:['glow',12,0.35]};
+  scarab:['blue',14,0.4],excalibur:['blue',22,0.7],anvil:['glow',12,0.35],
+  smashed:['fire',18,0.45],disc:['blue',18,0.55],thunderstrike:['blue',20,0.8],claws:['blue',16,0.6],portal:['purple',24,0.85],sonic:['blue',18,0.6],portalcore:['purple',26,0.8]};
 /* shells drawn mirrored when flying left, so they never turn upside down */
 const FLIPX={fenrir:1,serpent:1,scarabkid:1,helios:1};
 /* shells that tumble on their own instead of pointing along their path */
 const TUMBLE={pebble:1,hopper:1,scatter:1,wall:1,boomer:1,roller:1,grenade:1,sticky:1,skipper:1,rock:1,star:1,fireball:1,hole:1,emp:1,tesla:1,
   frost:1,hydra:1,hydra2:1,hydra3:1,swarm:1,flak:1,twister:1,acid:1,
-  mjolnir:1,ragnarok:1,seed:1,pandora:1,greekfire:1,anvil:1,scarab:1,khopesh:1};
+  mjolnir:1,ragnarok:1,seed:1,pandora:1,greekfire:1,anvil:1,scarab:1,khopesh:1,smashed:1,disc:1,portal:1,portalcore:1};
 const STAR=['255,80,80','80,255,120','90,170,255','255,220,80','230,110,255','255,150,60','120,255,240','255,120,190'];
 
 /* Each shell is drawn at the origin pointing along +x. t animates, spin tumbles. */
@@ -601,6 +633,77 @@ function drawShell(c,kind,t,spin){
     c.fillStyle=g;c.beginPath();c.moveTo(-6.6,-1.9);c.lineTo(11,-1.5);c.lineTo(15.5,0);c.lineTo(11,1.5);c.lineTo(-6.6,1.9);c.closePath();c.fill();
     c.strokeStyle='rgba(90,130,200,.8)';c.lineWidth=0.5;c.beginPath();c.moveTo(-6,0);c.lineTo(12,0);c.stroke();
     break;}
+  /* ----- hero pack ----- */
+  case 'smashed':{   // a granite-and-steel ram glowing with seismic charge
+    c.save();c.rotate(spin*0.35);
+    g=c.createLinearGradient(-9,-8,9,8);g.addColorStop(0,'#8a8e98');g.addColorStop(0.5,'#4a4e58');g.addColorStop(1,'#22252c');
+    c.fillStyle=g;c.beginPath();c.moveTo(-9,-6);c.lineTo(-3,-9);c.lineTo(7,-7.5);c.lineTo(10,-1);c.lineTo(8,6.5);c.lineTo(-2,9);c.lineTo(-9.5,5);c.closePath();c.fill();
+    c.fillStyle='#30343c';c.fillRect(-8,-2.6,16.5,2.2);c.fillRect(-7,3,15,1.8);
+    c.strokeStyle='rgba(255,140,50,'+(0.6+0.4*Math.sin(t*14)).toFixed(2)+')';c.lineWidth=1.1;c.beginPath();
+    c.moveTo(-5,-7);c.lineTo(-2,-3);c.lineTo(1,-5.5);c.moveTo(2,1);c.lineTo(5,4);c.lineTo(4,7.5);c.stroke();
+    c.restore();break;}
+  case 'webshot':{
+    c.strokeStyle='rgba(240,245,255,.75)';c.lineWidth=0.7;c.beginPath();
+    for(let i=0;i<3;i++){const o=(i-1)*1.6;c.moveTo(-3,o);c.quadraticCurveTo(-9,o+Math.sin(t*20+i)*1.5,-15,o*1.8);}c.stroke();
+    g=c.createRadialGradient(-1,-1,0.3,0,0,4.2);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#c9d2e0');
+    c.fillStyle=g;c.beginPath();c.ellipse(0,0,4.6,3.2,0,0,TAU);c.fill();
+    c.strokeStyle='rgba(120,130,150,.6)';c.lineWidth=0.5;c.beginPath();c.moveTo(-4,0);c.lineTo(4,0);c.moveTo(0,-3);c.lineTo(0,3);c.moveTo(-3,-2.2);c.lineTo(3,2.2);c.moveTo(-3,2.2);c.lineTo(3,-2.2);c.stroke();
+    break;}
+  case 'arccore':{   // hexagonal heat emitter
+    c.fillStyle='#2a2d34';c.beginPath();for(let i=0;i<6;i++){const a=i/6*TAU;if(i)c.lineTo(Math.cos(a)*8,Math.sin(a)*8);else c.moveTo(8,0);}c.closePath();c.fill();
+    c.strokeStyle='#8d95a3';c.lineWidth=0.8;c.stroke();
+    g=c.createRadialGradient(0,0,0.5,0,0,6);g.addColorStop(0,'#ffffff');g.addColorStop(0.35,'#ffe0a0');g.addColorStop(0.8,'#ff7a2a');g.addColorStop(1,'rgba(255,80,20,0)');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,6,0,TAU);c.fill();
+    c.fillStyle='rgba(30,10,4,.55)';for(let i=0;i<6;i++){const a=i/6*TAU+0.52;c.fillRect(Math.cos(a)*4.6-0.6,Math.sin(a)*4.6-0.6,1.2,1.2);}
+    c.strokeStyle='rgba(255,160,70,.9)';c.lineWidth=1.6;c.beginPath();c.moveTo(8,0);c.lineTo(16,0);c.stroke();
+    break;}
+  case 'volley':{    // a hardened arrow with a broad tip and fletching
+    c.fillStyle='#c9d2de';c.fillRect(-11,-0.55,18,1.1);
+    g=c.createLinearGradient(0,-2,0,2);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#6f7a8a');
+    c.fillStyle=g;c.beginPath();c.moveTo(12,0);c.lineTo(6.5,-2.2);c.lineTo(7.5,0);c.lineTo(6.5,2.2);c.closePath();c.fill();
+    c.fillStyle='#2f3b4c';c.beginPath();c.moveTo(-8,0);c.lineTo(-12,-2.6);c.lineTo(-10.5,0);c.lineTo(-12,2.6);c.closePath();c.fill();
+    c.fillStyle='#5ad1c8';c.fillRect(-7.5,-0.9,1.2,1.8);
+    break;}
+  case 'disc':{      // brushed steel disc, grooved, with a teal energy rim
+    c.save();c.scale(1,0.55);c.rotate(spin*2.4);
+    g=c.createRadialGradient(-2,-2,0.5,0,0,8.5);g.addColorStop(0,'#f2f5f8');g.addColorStop(0.55,'#9aa3b0');g.addColorStop(1,'#4d5562');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,8.4,0,TAU);c.fill();
+    c.strokeStyle='rgba(40,46,56,.55)';c.lineWidth=0.6;[5.8,3.4].forEach(r=>{c.beginPath();c.arc(0,0,r,0,TAU);c.stroke();});
+    c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=0.8;c.beginPath();c.moveTo(-6,0);c.lineTo(6,0);c.stroke();
+    c.strokeStyle='#4ef0de';c.lineWidth=1.4;c.beginPath();c.arc(0,0,8.4,0,TAU);c.stroke();
+    c.fillStyle='#2a3038';c.beginPath();c.arc(0,0,1.6,0,TAU);c.fill();
+    c.restore();break;}
+  case 'thunderstrike':{  // a grounding spike that calls the strike
+    c.fillStyle='#3a3f4a';c.beginPath();c.moveTo(12,0);c.lineTo(3,-2.4);c.lineTo(-10,-1.6);c.lineTo(-10,1.6);c.lineTo(3,2.4);c.closePath();c.fill();
+    c.fillStyle='#bcc6d4';c.beginPath();c.moveTo(12,0);c.lineTo(6,-1.4);c.lineTo(6,1.4);c.closePath();c.fill();
+    c.strokeStyle='#8fd8ff';c.lineWidth=0.9;[-6,-3,0].forEach(x=>{c.beginPath();c.moveTo(x,-2);c.lineTo(x+1,2);c.stroke();});
+    c.strokeStyle='rgba(190,230,255,'+(0.5+0.5*Math.sin(t*30)).toFixed(2)+')';c.lineWidth=0.7;c.beginPath();
+    c.moveTo(-10,0);c.lineTo(-13,-3);c.lineTo(-12,-0.5);c.lineTo(-15,-2.5);c.stroke();
+    break;}
+  case 'claws':{     // three curved kinetic blades on a grip
+    c.fillStyle='#2a2d34';rrp(c,-9,-3,7,6,1.6);c.fill();
+    c.strokeStyle='#d9e6f2';c.lineWidth=1.5;c.lineCap='round';
+    [-2.4,0,2.4].forEach((o,i)=>{c.beginPath();c.moveTo(-2,o);c.quadraticCurveTo(6,o*1.4,12,o*2.2-1.5);c.stroke();});
+    c.strokeStyle='rgba(120,210,255,.7)';c.lineWidth=0.6;[-2.4,0,2.4].forEach(o=>{c.beginPath();c.moveTo(0,o);c.quadraticCurveTo(6,o*1.4,11,o*2.2-1.5);c.stroke();});
+    break;}
+  case 'portal':case 'portalcore':{
+    if(kind==='portalcore'){
+      g=c.createRadialGradient(-2,-2,0.5,0,0,8);g.addColorStop(0,'#c9ced8');g.addColorStop(0.6,'#4b515c');g.addColorStop(1,'#15171c');
+      c.fillStyle=g;c.beginPath();c.arc(0,0,7.4,0,TAU);c.fill();
+      c.strokeStyle='#b07cff';c.lineWidth=1;c.beginPath();c.arc(0,0,7.4,0,TAU);c.stroke();
+      c.strokeStyle='rgba(176,124,255,.7)';c.beginPath();c.arc(0,0,4,t*6,t*6+2);c.stroke();break;
+    }
+    c.save();c.rotate(spin*0.8);
+    for(let i=0;i<3;i++){c.strokeStyle=i%2?'#5ad1ff':'#b07cff';c.lineWidth=1.3;c.beginPath();c.arc(0,0,3+i*2.2,t*8+i*2,t*8+i*2+4.2);c.stroke();}
+    c.fillStyle='#07040f';c.beginPath();c.arc(0,0,2.4,0,TAU);c.fill();
+    c.restore();break;}
+  case 'sonic':{     // a dart with resonator rings
+    c.fillStyle='#4b515c';c.beginPath();c.moveTo(11,0);c.lineTo(2,-2.6);c.lineTo(-9,-2);c.lineTo(-9,2);c.lineTo(2,2.6);c.closePath();c.fill();
+    c.fillStyle='#d9e6f2';c.beginPath();c.moveTo(11,0);c.lineTo(5,-1.6);c.lineTo(5,1.6);c.closePath();c.fill();
+    c.strokeStyle='rgba(190,230,255,.85)';c.lineWidth=0.9;
+    for(let i=0;i<3;i++){const q=((t*4+i/3)%1);c.globalAlpha=1-q;c.beginPath();c.ellipse(-2-q*8,0,1.2+q*1.5,3+q*4,0,0,TAU);c.stroke();}
+    c.globalAlpha=1;
+    break;}
   }
 }
 
@@ -658,6 +761,15 @@ function shellTrail(p){
     case 'anvil':if(p.plunged)spark(1,0,60);else steam(0.3,3,10,0.25);break;
     case 'scarab':spark(0.3,3,30);break;
     case 'excalibur':spark(0.7,2,30);break;
-    case 'sticky':case 'grenade':case 'roller':case 'skipper':case 'boomer':case 'hopper':case 'tri':case 'flak':case 'drone':case 'khopesh':case 'scarabkid':break;
+    case 'smashed':smoke(0.6,5,18,0.4);spark(0.5,0,40);break;
+    case 'webshot':if(Math.random()<0.25)P({type:'puff',sp:'steam',x:bx,y:by,size:2,grow:6,a:0.25,life:0.3});break;
+    case 'disc':spark(0.5,2,30);break;
+    case 'thunderstrike':spark(0.8,2,50);break;
+    case 'portal':case 'portalcore':if(Math.random()<0.7)P({type:'puff',img:tint('176,124,255'),x:bx,y:by,size:5,grow:14,a:0.4,life:rand(0.3,0.6)});break;
+    case 'sonic':
+      p.ringT+=1;
+      if(p.ringT>=5){p.ringT=0;P({type:'ring',x:p.x,y:p.y,size:2,grow:36,a:0.45,life:0.3,rot:Math.atan2(p.vy,p.vx),col:'#cfe8ff'});}
+      break;
+    case 'sticky':case 'grenade':case 'roller':case 'skipper':case 'boomer':case 'hopper':case 'tri':case 'flak':case 'drone':case 'khopesh':case 'scarabkid':case 'volley':case 'claws':break;
   }
 }

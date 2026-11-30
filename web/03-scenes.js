@@ -279,9 +279,9 @@ const SCENES=[
 /* Easy places have gentle ground and mild weather; Hard ones have steep ground, chasms and the worst weather.
    need: how many different battlefields of the tier below must be won before this tier opens. */
 const TIERS={
-  easy:{name:'Easy',amp:[0.62,0.5,0.4],wind:0.75,rain:0.6,score:140,need:null},
-  normal:{name:'Normal',amp:[1,1,1],wind:1,rain:1,score:170,need:['easy',4]},
-  hard:{name:'Hard',amp:[1.25,1.2,1.2],wind:1.2,rain:1.2,score:200,need:['normal',6]}
+  easy:{name:'Easy',amp:[0.62,0.5,0.4],wind:0.75,rain:0.6,score:PKR(140),need:null},
+  normal:{name:'Normal',amp:[1,1,1],wind:1,rain:1,score:PKR(170),need:['easy',4]},
+  hard:{name:'Hard',amp:[1.25,1.2,1.2],wind:1.2,rain:1.2,score:PKR(200),need:['normal',6]}
 };
 const TIER_ORDER=['easy','normal','hard'];
 const TIEROF={

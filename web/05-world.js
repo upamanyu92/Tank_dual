@@ -16,9 +16,9 @@ function pickWorld(){
   const a=RW/Math.max(1,RH);
   if(a>=700/430){H=430;W=clamp(Math.round(H*a),700,1100);}
   else{W=700;H=clamp(Math.round(W/a),430,640);}
-  const s=Math.min(RW/W,RH/H),bar=RH<340?52:58;
-  FLOOR=H-Math.max(60,Math.ceil(bar/s)+2);     // bedrock is at least as tall as the bottom bar
-  SIDE=Math.max(95,Math.ceil(70/s)+34);        // tanks start clear of the aim pads
+  const s=Math.min(RW/W,RH/H),g=ctlGeom(RW,RH);
+  FLOOR=H-Math.max(60,Math.ceil(g.bar/s)+2);   // bedrock is at least as tall as the controls along the bottom
+  SIDE=Math.max(95,Math.ceil(g.side/s)+34);    // tanks start clear of the aiming sliders
   EXT=Math.round(W*0.36);
 }
 function fit(){
@@ -34,7 +34,7 @@ function fit(){
   const st=root.style;
   st.setProperty('--sal',Math.max(0,INS.l-boxL)+'px');st.setProperty('--sat',Math.max(0,INS.t-boxT)+'px');
   st.setProperty('--sar',Math.max(0,INS.r-(RW-boxL-cw))+'px');st.setProperty('--sab',Math.max(0,INS.b-(RH-boxT-ch))+'px');
-  buildBg();terrDirty=true;
+  buildBg();terrDirty=true;applyControls();
 }
 const gy=x=>ground[clamp(Math.round(x),0,W)];
 const slopeAt=x=>clamp(Math.atan((gy(x+10)-gy(x-10))/20),-0.55,0.55);
@@ -231,7 +231,7 @@ function mkTank(i){
   return {x,tx:x,y:gy(x),tilt:slopeAt(x),angle:i?120:60,power:60,col:mode.net?NET.cols[i]:COLS[i],face:i?-1:1,
     name:mode.net?(mine?'You':'Rival'):i?(mode.ai?'CPU':'Player 2'):(mode.ai?'You':'Player 1'),
     weapons:pool.slice(0,10),sel:0,moves:4,ai:i===1&&mode.ai,score:0,shown:0,pop:0,popT:0,hit:0,recoil:0,dmg:0,fall:0,rock:0,rockV:0,exh:rand(0,0.5),
-    shield:0,shieldHit:0,stone:0,st:{shots:0,hits:0,maxHit:0,dealt:0,self:0,blocked:0,moved:0,myth:0,used:{}}};
+    shield:0,shieldHit:0,stone:0,web:0,air:null,airRot:0,gain:0,gainT:0,gainC:'',st:{shots:0,hits:0,maxHit:0,dealt:0,self:0,blocked:0,moved:0,myth:0,used:{}}};
 }
 /* Weather moves between turns. Wind (1 to 100, see windCap for each place's ceiling) usually drifts from where
    it was and now and then swings round in a fresh gust; rain builds and eases the same way. */

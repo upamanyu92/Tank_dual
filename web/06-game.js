@@ -101,27 +101,36 @@ function burnTrees(x,y,R){
   }
 }
 
-/* ---------- damage ---------- */
-/* Damage lands on the tank as one red number that grows while hits keep coming; the points it is worth go
-   straight to the scorer's counter at the top, which counts up. hazard: weather did it, nobody fired. */
-function award(t,dmg,owner,fromX,hazard){
+/* ---------- damage and points ---------- */
+/* A hit shows twice: the damage as a red number on the tank that took it, and the points it is worth as a smaller
+   "+N" in the scorer's colour, which also count up in that player's counter at the top. Hits close together add
+   up into one of each. key: the weapon (points come from its PTS entry); hazard: the weather did it. */
+function award(t,dmg,owner,fromX,key,hazard){
   if(t.shield&&t!==owner&&!hazard){
-    // Aegis: the hit is swallowed and half of it goes to the defender
-    const pts=Math.max(1,dmg>>1);
+    // Aegis: the hit is swallowed and half its points go to the defender
+    const pts=Math.max(1,ptsOf(key,dmg)>>1);
     t.score+=pts;t.shieldHit=0.5;t.st.blocked+=dmg;
     floats.push({x:t.x,y:t.y-50-rand(0,10),txt:'BLOCKED',col:'#ffe9a8',t:0,sm:1});
-    SFX.block();updateHud();return;
+    gainPop(t,pts,t.col);SFX.block();updateHud();return;
   }
   if(t.stone>0)dmg=Math.round(dmg*1.5);
   t.hit=0.4;t.dmg+=dmg;t.rockV+=(t.x>=fromX?1:-1)*0.6;
   t.pop=(t.popT>0?t.pop:0)+dmg;t.popT=1.25;
+  const pts=ptsOf(hazard?null:key,dmg);
   if(t!==owner&&!hazard){
-    owner.score+=dmg;owner.st.hits++;owner.st.dealt+=dmg;if(dmg>owner.st.maxHit)owner.st.maxHit=dmg;
+    owner.score+=pts;owner.st.hits++;owner.st.dealt+=dmg;if(pts>owner.st.maxHit)owner.st.maxHit=pts;
+    gainPop(t,pts,owner.col);
   }else{
     // hurting yourself, or being caught by the weather, gives the other side half
-    const pts=Math.ceil(dmg/2);enemyOf(t).score+=pts;if(!hazard)owner.st.self+=pts;
+    const o=enemyOf(t),half=Math.ceil(pts/2);o.score+=half;if(!hazard)owner.st.self+=half;
+    gainPop(t,half,o.col);
   }
   updateHud();
+}
+/* the "+N" points popup over a tank; c is the scorer's colour */
+function gainPop(t,n,c){
+  if(t.gainT>0&&t.gainC===c)t.gain+=n;else t.gain=n;
+  t.gainC=c;t.gainT=1.35;
 }
 function knockback(x,reach,power){
   for(const t of tanks){
@@ -129,14 +138,14 @@ function knockback(x,reach,power){
     if(ad<reach){const s=dx>=0?1:-1;t.tx=clamp(t.tx+s*power*(1-ad/reach*0.5),24,W-24);t.rockV+=s*1.2;}
   }
 }
-function hurt(x,y,reach,d,owner,cls){
+function hurt(x,y,reach,d,owner,cls,key){
   const c=CLASSES[cls]||CLASSES.shell;
   let human=false;
   for(const t of tanks){
     const dist=Math.hypot(x-t.x,y-(t.y-12));
     if(dist<reach){
       const u=dist/reach,f=u<=c.core?1:Math.pow(1-(u-c.core)/(1-c.core),c.exp);
-      award(t,clamp(Math.round(d*Math.max(c.floor,f)*1.1),1,d),owner,x);if(!t.ai)human=true;
+      award(t,clamp(Math.round(d*Math.max(c.floor,f)*1.1),1,d),owner,x,key);if(!t.ai)human=true;
     }
   }
   return human;
@@ -146,10 +155,9 @@ function explode(x,y,w,owner){
   const b=w.boom;
   if(w.dirt)addDirt(x,y,w.r);else if(b==='water')carve(x,y,w.r*0.55);else if(b!=='none')carve(x,y,w.r);
   fxExplosion(x,y,w.r,b,w.tint);
-  if(b==='mud')SFX.dirt();else if(b!=='none')SFX.boom(clamp(w.r/56,0.3,1),b);
-  if(w.key)SFX.hit(w.key);
+  if(w.key&&HIT[w.key])SFX.impact(w.key,w.r);else if(b==='mud')SFX.dirt();else if(b!=='none')SFX.boom(clamp(w.r/56,0.3,1),b);
   if(b==='fire'||b==='big'||b==='nuke'||b==='dirt'||b==='pop')burnTrees(x,y,w.r*1.7);
-  const human=hurt(x,y,w.r+17,w.d,owner,w.cls);
+  const human=hurt(x,y,w.r+17,w.d,owner,w.cls,w.key);
   if(w.knock)knockback(x,w.r+34,w.knock);
   vib(human?[70,40,160]:Math.round(25+Math.min(w.r,90)*1.5));
 }
@@ -177,7 +185,7 @@ function mkPool(x,kind,owner,w){
       }
       if(tick>0.3){
         tick=0;
-        for(const tk of tanks)if(blobs.some(b=>Math.abs(b.x-tk.x)<(fire?18:23)&&Math.abs(gy(b.x)-tk.y)<32)){award(tk,3,owner,x);if(!tk.ai)vib(15);}
+        for(const tk of tanks)if(blobs.some(b=>Math.abs(b.x-tk.x)<(fire?18:23)&&Math.abs(gy(b.x)-tk.y)<32)){award(tk,3,owner,x,w&&w.key);if(!tk.ai)vib(15);}
         if(fire){for(const b of blobs)burnTrees(b.x,gy(b.x),16);SFX.crackle();}else SFX.sizzle();
       }
       return t<life;
@@ -202,7 +210,7 @@ function mkVortex(x,y,w,owner){
       shake=Math.max(shake,2+t*2);
       if(t>=life){
         carve(x,y,w.r);fxExplosion(x,y,w.r,'void');SFX.boom(1,'void');
-        const human=hurt(x,y,w.r+17,w.d,owner,w.cls);vib(human?[70,40,160]:90);
+        const human=hurt(x,y,w.r+17,w.d,owner,w.cls,w.key);vib(human?[70,40,160]:90);
         return false;
       }
       return true;
@@ -220,37 +228,81 @@ function mkVortex(x,y,w,owner){
     }
   };
 }
+/* F5 Tornado: a towering funnel that grinds along the ground. A tank it reaches is torn up into the air and thrown;
+   where and how it comes down decides the rest (landing damage, and bonus points for the time it spent airborne). */
 function mkTwister(x,dir,w,owner){
-  let t=0,moved=0;const done=[],life=2.6;
-  SFX.gust();
+  let t=0,moved=0;const done=[],life=3.6,deb=[],HT=Math.min(260,H*0.62);
+  for(let i=0;i<34;i++)deb.push({a:rand(0,TAU),h:rand(0.02,1),r:rand(0.5,1.15),s:rand(1.6,4.2),sp:rand(4,8),c:i%3?scene.soil[1]:scene.trunk});
+  SFX.tornado();
+  const widthAt=k=>10+k*k*72;
   return {
     u(dt){
-      t+=dt;const v=(dir*70+wind*0.9)*dt;x+=v;moved+=Math.abs(v);
+      t+=dt;const v=(dir*58+wind*0.45)*dt;x+=v;moved+=Math.abs(v);
       if(x<4||x>W-4)return false;
       const y=gy(x);
-      if(moved>12){moved=0;carve(x,y+2,7);fxDebris(x,y,2,220,true,true);}
-      if(Math.random()<0.7)P({type:'puff',sp:'dust',x:x+rand(-10,10),y:y-rand(0,50),vx:rand(-60,60),vy:rand(-80,-20),size:6,grow:16,a:0.4,life:rand(0.4,0.8)});
+      if(moved>9){moved=0;carve(x,y+2,9);fxDebris(x,y,3,260,true,true);}
+      if(Math.random()<0.9)P({type:'puff',sp:'dust',x:x+rand(-26,26),y:y-rand(0,24),vx:rand(-90,90),vy:rand(-120,-30),size:8,grow:26,a:0.45,life:rand(0.5,1)});
+      if(Math.random()<0.4)P({type:'debris',x:x+rand(-14,14),y:y-rand(0,10),vx:rand(-160,160),vy:rand(-320,-140),grav:G,size:rand(2,4),col:scene.soil[1],life:rand(1,2)});
       for(const tk of tanks){
-        if(done.indexOf(tk)<0&&Math.abs(tk.x-x)<18&&Math.abs(tk.y-y)<40){
-          done.push(tk);award(tk,w.d,owner,x-dir);tk.tx=clamp(tk.tx+dir*30,24,W-24);vib(tk.ai?40:[60,30,100]);
+        if(done.indexOf(tk)<0&&!tk.air&&Math.abs(tk.x-x)<24&&Math.abs(tk.y-y)<44){
+          done.push(tk);award(tk,w.d,owner,x-dir,w.key);launchTank(tk,dir,owner,w.key);
         }
       }
-      if(Math.random()<dt*5)SFX.gust();
-      shake=Math.max(shake,1.5);
+      for(const tr of trees)if(tr.alive&&!tr.fixed&&Math.abs(tr.x-x)<18)killTree(tr);
+      shake=Math.max(shake,3);
       return t<life;
     },
     d(){
-      const y=gy(clamp(x,0,W)),fade=Math.min(1,(life-t)*3);
-      for(let i=0;i<10;i++){
-        const k=i/9,ox=Math.sin(clock*9+i*0.7)*(2+k*7);
-        ctx.globalAlpha=(0.55-k*0.28)*fade;ctx.fillStyle=i%2?'#d5d9e0':'#9aa0ab';
-        ctx.beginPath();ctx.ellipse(x+ox,y-k*80,5+k*22,3.6+k*2.5,0,0,TAU);ctx.fill();
+      const y=gy(clamp(x,0,W)),fade=Math.min(1,(life-t)*2.5,t*3);
+      // dark rotating funnel, widest at the cloud base
+      for(let i=0;i<22;i++){
+        const k=i/21,sw=Math.sin(clock*5+i*0.55)*(3+k*16),wd=widthAt(k);
+        ctx.globalAlpha=(0.72-k*0.32)*fade;ctx.fillStyle=i%3===0?'#2b2d33':i%3===1?'#45484f':'#5d6068';
+        ctx.beginPath();ctx.ellipse(x+sw,y-k*HT,wd,4+k*9,0,0,TAU);ctx.fill();
       }
+      // wind bands sweeping round the funnel
+      ctx.strokeStyle='rgba(200,205,215,.35)';ctx.lineWidth=1.2;
+      for(let i=0;i<7;i++){
+        const k=(i+0.5)/7,ph=clock*7+i*1.3,wd=widthAt(k)*1.05;ctx.globalAlpha=0.5*fade;
+        ctx.beginPath();ctx.ellipse(x+Math.sin(clock*5+k*11)*(3+k*16),y-k*HT,wd,3+k*7,0,ph%TAU,ph%TAU+2.2);ctx.stroke();
+      }
+      // debris orbiting inside it
+      for(const d of deb){
+        const a=d.a+clock*d.sp,k=(d.h+clock*0.18)%1,wd=widthAt(k)*d.r,px=x+Math.cos(a)*wd+Math.sin(clock*5+k*11)*(3+k*16),py=y-k*HT+Math.sin(a)*(3+k*6);
+        ctx.globalAlpha=fade*(Math.sin(a)>0?0.95:0.55);ctx.fillStyle=d.c;
+        ctx.save();ctx.translate(px,py);ctx.rotate(clock*9+d.a);ctx.fillRect(-d.s/2,-d.s/3,d.s,d.s*0.66);ctx.restore();
+      }
+      // dust skirt at the ground
+      ctx.globalAlpha=0.55*fade;ctx.drawImage(SP.dust,x-70,y-46,140,70);
       ctx.globalAlpha=1;
     }
   };
 }
-/* a row of blasts walking along the ground: n of them, step apart, one every gap seconds */
+/* throws a tank; the flight itself is run in simStep */
+function launchTank(tk,dir,owner,key){
+  tk.air={vx:dir*grand(70,150)+grand(-30,30),vy:-grand(320,390),spin:(grnd()<0.5?-1:1)*grand(5,9),t:0,owner,key};
+  tk.tx=tk.x;tk.fall=0;SFX.whoosh(0.5);
+  floats.push({x:tk.x,y:tk.y-80,txt:'AIRBORNE',col:'#e6ecf5',t:0,sm:1});
+  vib(tk.ai?40:[80,30,140]);
+}
+/* one step of a thrown tank's flight; returns true when it has landed this step */
+function stepAir(t,dt){
+  const A=t.air;A.t+=dt;A.vy+=GV*dt;A.vx+=wind*0.25*dt;
+  t.x+=A.vx*dt;t.y+=A.vy*dt;t.airRot=(t.airRot||0)+A.spin*dt;
+  if(t.x<24){t.x=24;A.vx=Math.abs(A.vx)*0.5;}else if(t.x>W-24){t.x=W-24;A.vx=-Math.abs(A.vx)*0.5;}
+  if(A.vy>0&&t.y>=gy(t.x)){
+    t.x=t.tx=Math.round(t.x*16)/16;t.y=gy(t.x);t.air=null;t.airRot=0;t.rockV+=(A.vx>0?1:-1)*2.5;
+    // the harder and longer the fall, the more it hurts; the thrower also gets points for every second of air time
+    const fall=clamp(Math.round(8+A.vy*0.028+A.t*5),10,32),scorer=t!==A.owner?A.owner:enemyOf(t),bonus=Math.round(A.t*45);
+    award(t,fall,A.owner,t.x-A.vx,A.key);
+    scorer.score+=bonus;gainPop(t,bonus,scorer.col);updateHud();
+    floats.push({x:t.x,y:t.y-92,txt:'AIR TIME '+A.t.toFixed(1)+'s',col:'#e6ecf5',t:0,sm:1});
+    carve(t.x,t.y+6,15);fxDust(t.x,t.y,12,22);fxDebris(t.x,t.y,16,260,true,true);
+    shake=Math.max(shake,10);flash=Math.max(flash,0.08);SFX.slam();vib(t.ai?60:[120,40,200]);
+    return true;
+  }
+  return false;
+}
 function mkChain(x,dir,n,step,blast,owner,gap,after){
   gap=gap||0.13;let t=gap,i=0;
   return {u(dt){
@@ -298,7 +350,7 @@ function mkBeam(x,w,owner){
         const gx=gy(x);
         fxExplosion(x,gx,34,'pierce');fxDebris(x,gx,14,320,true,true);flash=Math.max(flash,0.22);shake=Math.max(shake,9);SFX.beam();
         let human=false;
-        for(const tk of tanks){const dx=Math.abs(tk.x-x);if(dx<30){award(tk,clamp(Math.round(w.d*(1-dx/30)*1.15),1,w.d),owner,x);if(!tk.ai)human=true;}}
+        for(const tk of tanks){const dx=Math.abs(tk.x-x);if(dx<30){award(tk,clamp(Math.round(w.d*(1-dx/30)*1.15),1,w.d),owner,x,w.key);if(!tk.ai)human=true;}}
         vib(human?[90,40,200]:110);
       }
       return t<1.25;
@@ -332,7 +384,7 @@ function mkPlane(tx,w,owner){
     u(dt){
       x+=dir*speed*dt;
       while(next<drops.length&&(dir>0?x>=drops[next]:x<=drops[next])){
-        projs.push(mkProj({x:drops[next],y:py+7,vx:bvx,vy:20,w:kid,kind:w.child,owner,age:1,child:true}));next++;SFX.tick();
+        projs.push(mkProj({x:drops[next],y:py+7,vx:bvx,vy:20,w:kid,kind:w.child,owner,age:1,child:true}));next++;SFX.bombfall();
       }
       if(Math.random()<0.5)P({type:'puff',sp:'steam',x:x-dir*22,y:py,size:4,grow:12,a:0.3,life:rand(0.5,1)});
       return dir>0?x<W+EXT*0.7:x>-EXT*0.7;
@@ -351,15 +403,17 @@ function mkPlane(tx,w,owner){
   };
 }
 function mkRay(x0,y0,x1,y1,style){
-  let t=0;const bolt=style==='bolt',life=bolt?0.5:0.45,pts=[x0,y0];
+  let t=0,life=style==='bolt'?0.5:0.45;const bolt=style==='bolt',pts=[x0,y0];
   if(bolt){const n=Math.max(4,Math.round(Math.hypot(x1-x0,y1-y0)/26));for(let i=1;i<n;i++){const k=i/n;pts.push(x0+(x1-x0)*k+rand(-9,9),y0+(y1-y0)*k+rand(-9,9));}}
   pts.push(x1,y1);
-  const C=bolt?['255,215,110','255,255,235',SP.glow]:style==='gaze'?['90,255,120','235,255,225',SP.green]:['255,50,50','255,235,235',SP.red];
+  const heat=style==='heat';if(heat)life=1;
+  const C=bolt?['255,215,110','255,255,235',SP.glow]:style==='gaze'?['90,255,120','235,255,225',SP.green]:heat?['255,120,30','255,245,210',SP.fire]:['255,50,50','255,235,235',SP.red];
   return {u(dt){t+=dt;return t<life;},
     g(){
-      const a=1-t/life;ctx.lineCap='round';ctx.lineJoin='round';
+      const a=heat?Math.min(1,(life-t)*3)*(0.85+0.15*Math.sin(clock*60)):1-t/life;ctx.lineCap='round';ctx.lineJoin='round';
       ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);
-      ctx.strokeStyle='rgba('+C[0]+','+(a*0.55).toFixed(2)+')';ctx.lineWidth=9*a+2;ctx.stroke();
+      if(heat){ctx.strokeStyle='rgba(255,70,10,'+(a*0.3).toFixed(2)+')';ctx.lineWidth=26*a;ctx.stroke();}
+      ctx.strokeStyle='rgba('+C[0]+','+(a*0.55).toFixed(2)+')';ctx.lineWidth=(heat?14:9)*a+2;ctx.stroke();
       ctx.strokeStyle='rgba('+C[1]+','+a.toFixed(2)+')';ctx.lineWidth=2.4*a+0.6;ctx.stroke();
       const s=40*a;ctx.globalAlpha=a;ctx.drawImage(C[2],x1-s/2,y1-s/2,s,s);ctx.globalAlpha=1;
     }};
@@ -394,7 +448,7 @@ function mkQuake(x,w,owner){
   let human=false;
   for(const tk of tanks){
     const dx=Math.abs(tk.x-x);
-    if(dx<R){award(tk,clamp(Math.round(w.d*(1-dx/R)*1.15),1,w.d),owner,x);if(!tk.ai)human=true;}
+    if(dx<R){award(tk,clamp(Math.round(w.d*(1-dx/R)*1.15),1,w.d),owner,x,w.key);if(!tk.ai)human=true;}
   }
   vib(human?[80,40,80,40,160]:[60,40,60,40,60]);SFX.quake();scareFauna();
   return {u(dt){
@@ -421,7 +475,7 @@ function raiseWall(x,w,owner){
   const y=gy(x);
   fxDust(x,y+30,10,22);fxDebris(x,y+40,14,200,true,true);SFX.dirt();shake=Math.max(shake,4);
   let human=false;
-  for(const tk of tanks)if(Math.abs(tk.x-x)<18){award(tk,w.d,owner,x);if(!tk.ai)human=true;}
+  for(const tk of tanks)if(Math.abs(tk.x-x)<18){award(tk,w.d,owner,x,w.key);if(!tk.ai)human=true;}
   vib(human?[50,30,80]:45);
 }
 function iceSpikes(x,r){
@@ -435,21 +489,21 @@ function teslaArcs(x,y,w,owner){
   const targets=[];let human=false;
   for(const tk of tanks){
     const d=Math.hypot(x-tk.x,y-(tk.y-12));
-    if(d<w.arc){targets.push([tk.x,tk.y-14]);award(tk,clamp(Math.round(w.d*(1-d/w.arc)*1.15)+3,1,w.d),owner,x);fxSparks(tk.x,tk.y-12,10,240,2);if(!tk.ai)human=true;}
+    if(d<w.arc){targets.push([tk.x,tk.y-14]);award(tk,clamp(Math.round(w.d*(1-d/w.arc)*1.15)+3,1,w.d),owner,x,w.key);fxSparks(tk.x,tk.y-12,10,240,2);if(!tk.ai)human=true;}
   }
   ents.push(mkBolts(x,y-4,targets));SFX.zap();vib(human?[40,30,40,30,120]:[30,30,30]);
 }
 /* instant straight shots: the laser burns a long tunnel, the thunderbolt blasts where it stops, the gaze passes through a little ground and leaves it whole */
 function fireRay(t,w){
   const a=t.angle*Math.PI/180,dx=Math.cos(a),dy=-Math.sin(a),x0=pivX(t)+dx*BL,y0=pivY(t)+dy*BL;
-  const bolt=w.ray==='bolt',gaze=w.ray==='gaze',lim=bolt?70:gaze?60:80;
+  const bolt=w.ray==='bolt',gaze=w.ray==='gaze',heat=w.ray==='heat',lim=bolt?70:gaze?60:heat?170:80;
   let x=x0,y=y0,solid=0,since=0,hit=null;
   for(let i=0;i<1100;i++){
     x+=dx*2;y+=dy*2;
     if(x<-EXT||x>W+EXT||y<-H*1.2||y>H)break;
     for(const k of tanks)if(k!==t&&Math.hypot(x-k.x,y-(k.y-12))<16)hit=k;
     if(hit)break;
-    if(y>=gy(x)){solid+=2;since+=2;if(since>=6){if(!gaze)carve(x,y,bolt?5.5:4.5);since=0;}if(solid>=lim)break;}
+    if(y>=gy(x)){solid+=2;since+=2;if(since>=6){if(!gaze)carve(x,y,bolt?5.5:heat?8:4.5);if(heat)burnTrees(x,y,14);since=0;}if(solid>=lim)break;}
   }
   ents.push(mkRay(x0,y0,x,y,w.ray));
   if(bolt){
@@ -457,11 +511,20 @@ function fireRay(t,w){
     ents.push(mkBolts(x,y-4,[]));flash=Math.max(flash,0.14);
     return;
   }
-  SFX.hit(w.key);
+  SFX.impact(w.key,w.r);
+  if(heat){
+    // a held beam: the path glows and smokes, the end of it melts a pit
+    const n=Math.max(2,Math.round(Math.hypot(x-x0,y-y0)/30));
+    for(let i=0;i<n;i++){const k=i/n,px=x0+(x-x0)*k,py=y0+(y-y0)*k;P({type:'fire',sp:'fire',x:px,y:py,vy:rand(-50,-20),size:rand(10,18),life:rand(0.3,0.6)});}
+    carve(x,y,12);fxExplosion(x,y,hit?26:16,'fire');
+    hots.push({x,r:16,t:0,life:3});if(hots.length>14)hots.shift();
+    if(hit){award(hit,w.d,t,x0,w.key);vib(hit.ai?60:[90,40,200]);}
+    return;
+  }
   if(gaze){
     fxExplosion(x,y,hit?22:12,'acid');
     if(hit){
-      award(hit,w.d,t,x0);
+      award(hit,w.d,t,x0,w.key);
       if(!hit.shield){
         hit.stone=3;
         floats.push({x:hit.x,y:hit.y-74,txt:'STONE',col:'#cfd3dc',t:0,sm:1});
@@ -472,7 +535,7 @@ function fireRay(t,w){
     return;
   }
   fxExplosion(x,y,hit?20:12,'pierce');
-  if(hit){award(hit,w.d,t,x0);vib(hit.ai?60:[70,40,160]);}
+  if(hit){award(hit,w.d,t,x0,w.key);vib(hit.ai?60:[70,40,160]);}
 }
 /* Seed of Yggdrasil: a smooth green mound with young trees on it */
 function growHill(x,w,owner){
@@ -498,7 +561,7 @@ function growHill(x,w,owner){
   SFX.dirt();shake=Math.max(shake,4);
   // anything standing on the spot is lifted with the ground, and jolted
   let human=false;
-  for(const tk of tanks){const ad=Math.abs(tk.x-x);if(ad<R*0.6){award(tk,clamp(Math.round(w.d*(1-ad/(R*0.6))*1.15),1,w.d),owner,x);if(!tk.ai)human=true;}}
+  for(const tk of tanks){const ad=Math.abs(tk.x-x);if(ad<R*0.6){award(tk,clamp(Math.round(w.d*(1-ad/(R*0.6))*1.15),1,w.d),owner,x,w.key);if(!tk.ai)human=true;}}
   vib(human?[50,30,80]:45);
 }
 /* Eye of Ra: a beam from the sky that walks across the ground */
@@ -515,7 +578,7 @@ function mkSweep(x,dir,w,owner){
         fxSparks(bx,y,2,170,5);if(Math.random()<0.5)fxDebris(bx,y,1,170,true,true);
         SFX.sizzle();
       }
-      for(const tk of tanks)if(done.indexOf(tk)<0&&Math.abs(tk.x-bx)<15){done.push(tk);award(tk,w.d,owner,bx-dir);vib(tk.ai?60:[70,40,160]);}
+      for(const tk of tanks)if(done.indexOf(tk)<0&&Math.abs(tk.x-bx)<15){done.push(tk);award(tk,w.d,owner,bx-dir,w.key);vib(tk.ai?60:[70,40,160]);}
       shake=Math.max(shake,2.5);
       return k<1;
     },
@@ -553,7 +616,7 @@ function mkSlash(x,w,owner){
         }
         for(const tk of tanks){
           const ad=Math.abs(tk.x-x);
-          if(done.indexOf(tk)<0&&ad<=d+10&&ad<R){done.push(tk);award(tk,clamp(Math.round(w.d*(1-ad/R*0.6)),1,w.d),owner,x);fxSparks(tk.x,tk.y-12,10,220,2);vib(tk.ai?60:[70,40,160]);}
+          if(done.indexOf(tk)<0&&ad<=d+10&&ad<R){done.push(tk);award(tk,clamp(Math.round(w.d*(1-ad/R*0.6)),1,w.d),owner,x,w.key);fxSparks(tk.x,tk.y-12,10,220,2);vib(tk.ai?60:[70,40,160]);}
         }
         if(Math.random()<dt*14)SFX.sizzle();
       }
@@ -582,6 +645,128 @@ function castShield(t){
   floats.push({x:t.x,y:t.y-74,txt:'SHIELD UP',col:t.col,t:0,sm:1});
 }
 
+/* Smashed: a ground slam. A wide bowl, a ring of rock spikes thrown up round it, and a heavy shock. */
+function slam(x,y,w,o){
+  x=clamp(x,0,W);const R=w.r,hy=y;y=Math.max(y,gy(x));
+  carve(x,y+8,R*0.5);carve(x-R*0.42,y+4,R*0.36);carve(x+R*0.42,y+4,R*0.36);
+  for(let k=0;k<7;k++){
+    const side=k%2?1:-1,cx=x+side*R*grand(0.62,1.05),hh=grand(16,38),hw=grand(3.5,6);
+    for(let i=Math.max(0,Math.ceil(cx-hw));i<=Math.min(W,Math.floor(cx+hw));i++){ground[i]=Math.max(H*0.12,ground[i]-hh*(1-Math.abs(i-cx)/(hw+0.5)));bare[i]=1;ice[i]=0;}
+  }
+  terrDirty=true;
+  const gx=gy(x);
+  fxExplosion(x,gx,R*0.7,'big');fxDust(x,gx,16,R*0.6);fxDebris(x,gx,40,360,true,true);
+  for(let i=0;i<3;i++)P({type:'ring',x,y:gx-2,size:10+i*8,grow:R*3.2,a:0.75-i*0.2,life:0.45+i*0.1,rot:Math.PI/2,col:'#e8dcc4'});
+  shake=Math.max(shake,14);flash=Math.max(flash,0.15);SFX.impact(w.key,R);scareFauna();burnTrees(x,gx,R*1.2);
+  const human=hurt(x,Math.min(hy,gx),R+17,w.d,o,'heavy',w.key);vib(human?[120,40,220]:[90,40,90]);
+}
+/* WebShot: a strand that hits close to a tank pins it, so it cannot move on its next turn */
+function webHit(x,y,w,o){
+  for(const tk of tanks){
+    if(!tk.shield&&Math.hypot(x-tk.x,y-(tk.y-12))<w.r+20){
+      if(!tk.web)floats.push({x:tk.x,y:tk.y-80,txt:'WEBBED',col:'#f2f5fa',t:0,sm:1});
+      tk.web=2;
+    }
+  }
+  for(let i=0;i<8;i++)P({type:'debris',x,y,vx:rand(-80,80),vy:rand(-110,-20),grav:G*0.5,drag:1,size:rand(1.4,2.4),col:'#f2f5fa',life:rand(0.5,1)});
+}
+/* Thunder Strike: the spike charges, then a bolt as thick as a tree comes down on it */
+function mkCallBolt(x,w,o){
+  let t=0,hit=false;const charge=0.6,pts=[];x=clamp(x,4,W-4);
+  SFX.charge(charge);
+  return {
+    u(dt){
+      t+=dt;
+      if(!hit&&t>=charge){
+        hit=true;const y=gy(x);let px=x+rand(-30,30),py=-H*0.7;pts.push(px,py);
+        while(py<y-20){px+=(x-px)*0.35+rand(-16,16);py+=rand(18,32);pts.push(px,py);}
+        pts.push(x,y);
+        explode(x,y,{r:w.r,d:w.d,boom:'pierce',key:w.key,cls:'beam'},o);
+        teslaArcs(x,y,{arc:120,d:12,key:w.key},o);
+        flash=Math.max(flash,0.28);shake=Math.max(shake,12);scorch.push({x,y,r:30});if(scorch.length>40)scorch.shift();terrDirty=true;
+      }
+      return t<charge+0.6;
+    },
+    g(){
+      const y=gy(x);
+      if(!hit){const k=t/charge,s=20+k*60;ctx.globalAlpha=0.3+0.5*k*(0.6+0.4*Math.sin(clock*50));ctx.drawImage(SP.blue,x-s/2,y-s/2-6,s,s);
+        ctx.strokeStyle='rgba(200,230,255,'+(0.3*k).toFixed(2)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,-H);ctx.lineTo(x,y);ctx.stroke();ctx.globalAlpha=1;return;}
+      const a=clamp(1-(t-charge)/0.5,0,1);if(a<=0)return;
+      ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);
+      ctx.strokeStyle='rgba(120,170,255,'+(a*0.45).toFixed(2)+')';ctx.lineWidth=22*a;ctx.stroke();
+      ctx.strokeStyle='rgba(200,225,255,'+(a*0.8).toFixed(2)+')';ctx.lineWidth=8*a;ctx.stroke();
+      ctx.strokeStyle='rgba(255,255,255,'+a.toFixed(2)+')';ctx.lineWidth=3;ctx.stroke();
+      const s=150*a;ctx.globalAlpha=a;ctx.drawImage(SP.blue,x-s/2,y-s/2,s,s);ctx.globalAlpha=1;
+    }
+  };
+}
+/* Kinetic Claws: three slashes in quick succession, each tearing the ground and hitting anything close */
+function mkClaws(x,dir,w,o){
+  let t=0,n=0;const marks=[];x=clamp(x,6,W-6);
+  return {
+    u(dt){
+      t+=dt;
+      while(n<w.claws&&t>=n*0.14){
+        const y=gy(x),sx=x+dir*(n-1)*9;n++;
+        for(let k=-3;k<=3;k++)carve(sx+k*3*dir,y-6+k*3,3.2);
+        marks.push({x:sx,y,t:0,flip:n%2});
+        fxSparks(sx,y-8,10,260,2);SFX.impact(w.key,w.r);
+        for(const tk of tanks)if(Math.abs(tk.x-sx)<30&&Math.abs(tk.y-y)<42){award(tk,w.d,o,sx-dir,w.key);vib(tk.ai?30:[40,20,60]);}
+        shake=Math.max(shake,4);
+      }
+      for(const m of marks)m.t+=dt;
+      return t<w.claws*0.14+0.35;
+    },
+    g(){
+      ctx.lineCap='round';
+      for(const m of marks){
+        const a=clamp(1-m.t/0.35,0,1);if(a<=0)continue;
+        for(let i=-1;i<=1;i++){
+          ctx.strokeStyle='rgba(190,235,255,'+a.toFixed(2)+')';ctx.lineWidth=3*a+0.5;ctx.beginPath();
+          const s=m.flip?1:-1;ctx.moveTo(m.x-22*s+i*6,m.y-34);ctx.quadraticCurveTo(m.x+i*6,m.y-20,m.x+22*s+i*6,m.y+4);ctx.stroke();
+        }
+      }
+    }
+  };
+}
+/* Portal Drop: a rift opens on the ground and another high above it; a heavy core falls through */
+function mkPortal(x,w,o){
+  let t=0,dropped=false;x=clamp(x,6,W-6);const top=Math.max(-H*0.5,gy(x)-340);
+  SFX.portal();
+  return {
+    u(dt){
+      t+=dt;
+      if(!dropped&&t>=0.55){
+        dropped=true;
+        spawn.push(mkProj({x,y:top+6,vx:0,vy:260,w:kidOf(w),kind:'portalcore',owner:o,age:1,child:true}));
+      }
+      return t<1.1;
+    },
+    g(){
+      const k=Math.min(1,t/0.3)*clamp((1.1-t)/0.3,0,1),gyx=gy(x);
+      for(const yy of [top,gyx-4]){
+        ctx.globalAlpha=0.85*k;ctx.drawImage(SP.purple,x-40,yy-24,80,48);
+        ctx.strokeStyle='rgba(120,210,255,'+(0.9*k).toFixed(2)+')';ctx.lineWidth=2;
+        for(let i=0;i<3;i++){ctx.beginPath();ctx.ellipse(x,yy,(18-i*5)*k,(6-i*1.6)*k,0,clock*6+i,clock*6+i+4.4);ctx.stroke();}
+      }
+      ctx.globalAlpha=1;
+    }
+  };
+}
+/* Sonic Pulse: three shock rings, each wider and weaker, each shoving tanks away */
+function mkSonic(x,y,w,o){
+  let t=0,n=0;const R=[42,72,104],D=[w.d,Math.round(w.d*0.72),Math.round(w.d*0.5)];
+  return {u(dt){
+    t+=dt;
+    while(n<w.rings&&t>=n*0.17){
+      for(let i=0;i<2;i++)P({type:'ring',x,y,size:8,grow:R[n]*2.6,a:0.75,life:0.42,rot:0,col:'#d8ecff',round:1});
+      hurt(x,y,R[n],D[n],o,'status',w.key);knockback(x,R[n]+10,14);
+      SFX.impact(w.key,R[n]*0.5);shake=Math.max(shake,5);n++;
+    }
+    return n<w.rings;
+  }};
+}
+
 /* A thunderstorm strike between turns. It comes down either on a tank or on open ground. */
 function mkStrike(x){
   let t=0,hit=false;const warn=0.3,pts=[];
@@ -597,7 +782,7 @@ function mkStrike(x){
         let struck=null;
         for(const tk of tanks)if(Math.abs(tk.x-x)<20&&!struck)struck=tk;
         if(struck){
-          award(struck,Math.round(grand(8,14)),null,x,true);
+          award(struck,Math.round(grand(8,14)),null,x,null,true);
           fxSparks(struck.x,struck.y-14,22,300,2);
           floats.push({x:struck.x,y:struck.y-78,txt:'LIGHTNING',col:'#dfeaff',t:0,sm:1});
         }else{
@@ -635,20 +820,20 @@ function stormStrike(){
 function mkProj(o){
   return Object.assign({age:0,bounces:0,child:false,delay:0,drill:false,drillT:0,lastC:0,spin:rand(0,6),squash:0,trail:[],ringT:0,
     gen:0,splitT:0,hops:0,tint:0,rolling:false,stuck:false,fuse:null,hm:0,hmAfter:0,hmSp:260,safe:0,
-    run:false,burrowing:false,cleaving:false,cleft:false,plunged:false,drops:0,dropT:0.1},o);
+    run:false,burrowing:false,cleaving:false,cleft:false,plunged:false,drops:0,dropT:0.1,discHits:0,pierced:false},o);
 }
 /* Gravity, wind and rain on anything in free flight. The real shot, the CPU's trial shots and the aim guide
    all go through here, so they agree. Each weapon class feels the weather differently: energy not at all,
    heavy shells are dragged down hardest by rain, light and slow ones are pushed furthest by wind. */
 function airPush(o,w,dt,plunged){
   const c=CLASSES[w.cls]||CLASSES.shell;
-  o.vy+=GV*dt*(plunged?2.4:1);
+  o.vy+=GV*dt*(plunged?2.4:(w.lowg||1));
   if(!plunged&&!w.nowind)o.vx+=wind*c.wind*dt;
   if(rainVal>0&&c.rain>0){const k=rainVal*c.rain;o.vx-=o.vx*RAIN_DRAG*k*dt;o.vy+=RAIN_DROP*k*dt;}
 }
 /* muzzle flash colour for weapons that are not plain fire */
 const MUZ={needle:'blue',comet:'blue',frost:'blue',tesla:'blue',emp:'blue',orbital:'blue',mjolnir:'blue',gungnir:'blue',trident:'blue',excalibur:'blue',keraunos:'blue',
-  laser:'red',hole:'purple',phantom:'purple',pandora:'purple',medusa:'green',scarab:'green'};
+  laser:'red',hole:'purple',phantom:'purple',pandora:'purple',medusa:'green',scarab:'green',arccore:'fire',disc:'blue',thunderstrike:'blue',claws:'blue',portal:'purple',sonic:'blue',webshot:'blue'};
 const MUZDIRT={mud:1,wall:1,acid:1,seed:1,serpent:1};
 function fire(){
   if(state!=='aim')return;
@@ -658,11 +843,11 @@ function fire(){
   const key=t.weapons.splice(t.sel,1)[0];
   t.sel=Math.min(t.sel,Math.max(0,t.weapons.length-1));
   const w=WEAPONS[key],sp=speedOf(t.power,w),n=w.count||1,px=pivX(t),py=pivY(t);
-  t.st.shots++;t.st.used[key]=1;if(w.pack==='myth')t.st.myth++;
+  t.st.shots++;t.st.used[key]=1;if(mode.net)NET.lastKey=key;if(w.pack==='myth')t.st.myth++;
   if(w.self)castShield(t);
   else if(w.hitscan)fireRay(t,w);
   else for(let i=0;i<n;i++){
-    const a=(t.angle+(i-(n-1)/2)*(w.spread||5))*Math.PI/180,s=sp*(n>3?grand(0.95,1.05):1);
+    const a=(t.angle+(i-(n-1)/2)*(w.spread||5))*Math.PI/180,s=sp*(n>3?grand(w.tight?0.993:0.95,w.tight?1.007:1.05):1);
     const p=mkProj({x:px+Math.cos(a)*BL,y:py-Math.sin(a)*BL,vx:Math.cos(a)*s,vy:-Math.sin(a)*s,w,kind:key,owner:t});
     if(w.homing){p.hm=w.homing;p.hmAfter=0.45;p.hmSp=270;}
     if(w.boomerang){p.dir0=p.vx>=0?1:-1;p.vx0=Math.abs(p.vx);}
@@ -680,7 +865,7 @@ function fire(){
     if(!w.hitscan)for(let i=0;i<7;i++)P({type:'puff',sp:'smoke',x:mx,y:my,vx:dx*rand(20,120)+rand(-15,15),vy:dy*rand(20,120)+rand(-15,15),drag:3,grav:-10,size:8,grow:28,a:0.5,life:rand(0.6,1.3),windy:1});
     fxSparks(mx,my,4,120,cool?2:0);
   }
-  const heavy=key==='thumper'||key==='nuke'||key==='mjolnir'||key==='anvil';
+  const heavy=key==='thumper'||key==='nuke'||key==='mjolnir'||key==='anvil'||key==='smashed';
   if(!w.self){fxDust(t.x,t.y,4,11);t.recoil=1;t.rockV+=-Math.cos(a)*(heavy?1.4:0.95);shake=Math.max(shake,heavy?4.5:2.5);}
   floats.push({x:t.x,y:t.y-52,txt:w.name,col:'#fff',t:0,sm:1});
   state='fly';ai=null;pause=0;drag=false;
@@ -704,7 +889,7 @@ function detonate(p){
   if(w.pulse){
     const sonic=w.boom==='sonic';
     fxExplosion(x,y,w.r,sonic?'sonic':'emp');if(!sonic)SFX.emp();
-    const human=hurt(x,y,w.r,w.d,o,w.cls);if(w.knock)knockback(x,w.r,w.knock);
+    const human=hurt(x,y,w.r,w.d,o,w.cls,w.key);if(w.knock)knockback(x,w.r,w.knock);
     vib(human?[60,30,120]:60);return;
   }
   if(w.chain){
@@ -719,11 +904,18 @@ function detonate(p){
   if(w.thunder){
     explode(x,y,w,o);
     ents.push(mkBolts(x+rand(-40,40),-H*0.5,[[x,y]]));flash=Math.max(flash,0.3);SFX.thunder();
-    teslaArcs(x,y,{arc:w.thunder,d:16},o);return;
+    teslaArcs(x,y,{arc:w.thunder,d:16,key:w.key},o);return;
   }
   if(w.grow){growHill(x,w,o);return;}
   if(w.sweep){ents.push(mkSweep(clamp(x,4,W-4),dir,w,o));SFX.lock();return;}
   if(w.slash){ents.push(mkSlash(x,w,o));return;}
+  if(w.disc){fxSparks(x,y,10,180,2);fxDust(x,y,3,9);SFX.impact(w.key,6);return;}      // a spent disc just drops; only clean hits score
+  if(w.slam){slam(x,y,w,o);return;}
+  if(w.web){explode(x,y,w,o);webHit(x,y,w,o);return;}
+  if(w.callbolt){ents.push(mkCallBolt(x,w,o));SFX.lock();return;}
+  if(w.claws){ents.push(mkClaws(x,dir,w,o));return;}
+  if(w.portal){ents.push(mkPortal(x,w,o));return;}
+  if(w.rings){explode(x,y,{r:w.r,d:Math.round(w.d*0.6),boom:'sonic',key:w.key,cls:'status'},o);ents.push(mkSonic(x,y,w,o));return;}
   explode(x,y,w,o);
 }
 function doSplit(p){
@@ -755,6 +947,21 @@ function impact(p,tk){
   if(p.child){
     if(!tk&&w.kidRunner&&!p.rolling){startRun(p,w.kidRunner,1.5);return true;}
     detonate(p);return false;
+  }
+  if(w.disc){
+    if(tk===o){fxSparks(p.x,p.y,8,160,2);SFX.impact(w.key,6);return false;}       // caught on the way back
+    if(tk){
+      // a clean hit: 50 points, then it rebounds and curves back for another, up to three in all
+      award(tk,w.d,o,p.x,w.key);p.discHits++;fxSparks(p.x,p.y,16,280,2);SFX.impact(w.key,w.r);vib(tk.ai?30:[50,20,90]);
+      if(p.discHits>=w.disc)return false;
+      p.vx=(p.x>=tk.x?1:-1)*grand(190,240);p.vy=-grand(230,280);p.safe=0.3;
+      p.hm=3.4;p.hmAfter=p.age+0.38;p.hmSp=310;p.bounces=0;return true;
+    }
+  }
+  if(!tk&&w.pierce&&!p.pierced){
+    // an arrow keeps going through the ground for a short way before it bursts
+    const sp=Math.hypot(p.vx,p.vy)||1;p.vx=p.vx/sp*320;p.vy=p.vy/sp*320;
+    p.pierced=p.drill=true;p.drillT=0.075;p.drillR=3.4;p.lastC=9;fxSparks(p.x,p.y,3,140,0);return true;
   }
   if(!tk&&w.runner&&!p.rolling){startRun(p,w.runner,1.6);SFX.thud();fxDust(p.x,p.y,4,10);return true;}
   if(!tk&&w.burrow&&!p.burrowing){
@@ -828,10 +1035,9 @@ function stepProj(p,dt){
     const mx=p.vx*dt,my=p.vy*dt;
     p.x+=mx;p.y+=my;p.drillT-=dt;p.lastC+=Math.hypot(mx,my);
     if(p.lastC>=9){
-      carve(p.x,p.y,9);p.lastC=0;
+      carve(p.x,p.y,p.drillR||9);p.lastC=0;
       const sx=clamp(p.x,0,W),sy=gy(sx);
-      fxDust(sx,sy,1,9);if(Math.random()<0.7)fxDebris(sx,sy,1,170,true,true);
-      SFX.drill();vib(6);shake=Math.max(shake,1.2);
+      if(!p.drillR){fxDust(sx,sy,1,9);if(Math.random()<0.7)fxDebris(sx,sy,1,170,true,true);SFX.drill();vib(6);shake=Math.max(shake,1.2);}
     }
     const e=enemyOf(p.owner),near=Math.hypot(p.x-e.x,p.y-(e.y-12))<21;
     if(p.drillT<=0||near||p.x<0||p.x>W||p.y>FLOOR-4){detonate(p);return false;}
@@ -965,7 +1171,7 @@ function aiPlan(){
 /* ---------- turn flow ---------- */
 function endTurn(){
   turnNo++;
-  for(const t of tanks)if(t.stone>0)t.stone--;
+  for(const t of tanks){if(t.stone>0)t.stone--;if(t.web>0)t.web--;}
   if(!tanks[0].weapons.length&&!tanks[1].weapons.length){
     if(mode.net&&!netTurnReady(true))return;       // a linked guest waits here for the host's final state
     finishMatch();return;
@@ -1009,7 +1215,7 @@ function ambient(dt){
     if(c.x>W+EXT)c.x=-EXT-w;else if(c.x<-EXT-w)c.x=W+EXT;
   }
   updFauna(dt);updWeather(dt);updRain(dt);updEvents(dt);
-  for(const t of tanks)if(t.popT>0)t.popT-=dt;
+  for(const t of tanks){if(t.popT>0)t.popT-=dt;if(t.gainT>0)t.gainT-=dt;}
   for(const f of flies){f.x+=Math.sin(clock*0.7+f.ph)*12*dt;f.y+=Math.cos(clock*0.9+f.ph*1.7)*9*dt;}
   for(const tr of trees){
     if(!tr.alive||tr.fixed)continue;
@@ -1053,6 +1259,7 @@ function simStep(){
   const dt=STEP;
   let settled=true;
   for(const t of tanks){
+    if(t.air){stepAir(t,dt);settled=false;continue;}
     if(Math.abs(t.x-t.tx)>0.5){
       const s=Math.sign(t.tx-t.x)*Math.min(Math.abs(t.tx-t.x),70*dt);t.x+=s;t.y=gy(t.x);settled=false;
       if(Math.random()<0.4)fxDust(t.x-Math.sign(s)*20,t.y,1,7);
@@ -1120,6 +1327,7 @@ function frameFx(dt){
     }
   }
   if(projs.length)whistle();else whistleStop();
+  for(const t of tanks)if(t.air)top=Math.min(top,t.y-50);       // the camera pulls back to keep a thrown tank in view
   const tz=clamp(H/(H-top),ZMIN,1);
   cam.z+=(tz-cam.z)*Math.min(1,dt*(tz<cam.z?7:2.2));
   ambient(dt);
