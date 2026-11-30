@@ -31,14 +31,14 @@ jobs:
 
       - name: Check the signing secrets exist
         env:
-          B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
-          PW: ${{ secrets.UPLOAD_STORE_PASSWORD }}
-          AL: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           missing=""
-          [ -z "$B64" ] && missing="$missing UPLOAD_KEYSTORE_B64"
-          [ -z "$PW" ]  && missing="$missing UPLOAD_STORE_PASSWORD"
-          [ -z "$AL" ]  && missing="$missing UPLOAD_KEY_ALIAS"
+          [ -z "$B64" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$PW" ]  && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$AL" ]  && missing="$missing ANDROID_KEY_ALIAS"
           if [ -n "$missing" ]; then
             echo "::error::Missing repository secrets:$missing. Add them under Settings → Secrets and variables → Actions."
             exit 1
@@ -46,10 +46,10 @@ jobs:
 
       - name: Decode the upload keystore
         env:
-          B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
-          PW: ${{ secrets.UPLOAD_STORE_PASSWORD }}
-          AL: ${{ secrets.UPLOAD_KEY_ALIAS }}
-          KPW: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KPW: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir -p "$RUNNER_TEMP/up"
           echo "$B64" | base64 -d > "$RUNNER_TEMP/up/upload.jks"
