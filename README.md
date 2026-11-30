@@ -81,7 +81,7 @@ Once rain reaches 50 it is a thunderstorm, and between turns lightning may strik
 
 The battlefields are split into Easy (17), Normal (18) and Hard (18), listed in `TIEROF` in `03-scenes.js`. The tier shapes the ground: Easy has gentle slopes and a level shelf under each starting position; Hard has steeper ground, one or two chasms between the tanks and often a spire in the way. It also sets the weather ceilings, so there are no thunderstorms on Easy and Hard is never calm.
 
-Easy is open from the start. Normal opens after wins on four different Easy battlefields, and Hard after wins on six different Normal ones; the picker shows the count. Wins against the CPU and over Bluetooth both count. Random, and the daily featured battlefield, only ever pick from what is unlocked.
+Every battlefield is open from the first match, so you can start on any tier. The picker lists them by tier and shows how many you have won in each. Random picks from all 53, and so does the daily featured battlefield.
 
 ## Player profile and goals
 
@@ -106,7 +106,7 @@ The game has one layout, and it is landscape. The Android app locks its window t
 ## Controls
 
 - Drag on the battlefield to aim roughly; use the angle and power buttons for fine adjustment.
-- Choose a battlefield before each match, or Random for a different unlocked one every time. Each has its own weather and gravity.
+- Choose a battlefield before each match, or Random for a different one every time. Each has its own weather and gravity.
 - Pick a shell from the bar at the bottom, check the wind and rain, then press FIRE. The Armory on the main menu lists every weapon.
 - Each tank can move four times per match.
 

@@ -11,7 +11,7 @@ CHOOSE YOUR WEAPONS
 Before each match, pick the ten weapons you will carry from an armory of 68, or let the game deal a random set. There are classic shells, cluster bombs, rockets, crawlers, heavy artillery, energy beams, fire and status weapons, plus original hero weapons and a myth-and-legend pack inspired by Norse, Greek, Egyptian and Arthurian tales. Every weapon has its own look and its own sound, from the sharp crack of a long shot to the deep rumble of the biggest blasts.
 
 53 BATTLEFIELDS
-Fight in meadows, deserts, jungle ruins, frozen tundra, volcanoes, on the Moon and on Mars, and more. Maps come in three difficulty tiers. Win on Easy to unlock Normal, then win on Normal to unlock Hard, where chasms, spires and storms make every shot harder.
+Fight in meadows, deserts, jungle ruins, frozen tundra, volcanoes, on the Moon and on Mars, and more. All 53 are open from the start, in three difficulty tiers: Easy for gentle ground, Normal, and Hard, where chasms, spires and storms make every shot harder.
 
 WIND, RAIN AND STORMS
 Wind blows on a scale of 1 to 100 and shifts as the match goes on. Rain slows shells, and thunderstorms can strike the field. Some weapons shrug off the weather and some are thrown off by it, so the sky matters as much as your aim.

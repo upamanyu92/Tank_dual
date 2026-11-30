@@ -160,7 +160,7 @@ function openPicker(m){
   pending=m||mode;
   const box=$('scenes');
   if(!box.childElementCount){
-    const rnd=el('button','sc rnd');rnd.appendChild(randomThumb());rnd.appendChild(el('span',null,'Random battlefield · a different unlocked one every match'));
+    const rnd=el('button','sc rnd');rnd.appendChild(randomThumb());rnd.appendChild(el('span',null,'Random battlefield · a different one every match'));
     rnd.addEventListener('click',()=>{audio();vib(10);startAt('random');});box.appendChild(rnd);
     for(const t of TIER_ORDER){
       tierHeads[t]=box.appendChild(el('div','sech '+t));

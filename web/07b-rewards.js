@@ -60,7 +60,7 @@ const MEDALS=[
   {id:'shield',name:'Unbreakable',txt:'Block 100 damage with Aegis',coin:150,test:p=>p.blocked>=100},
   {id:'games100',name:'Old Soldier',txt:'Play 100 matches',coin:400,test:p=>p.games>=100},
   {id:'bt1',name:'Linked Up',txt:'Win a Bluetooth match',coin:150,test:p=>p.btWins>=1},
-  {id:'tiers',name:'Pathfinder',txt:'Unlock the Hard battlefields',coin:200,test:()=>tierOpen('hard')},
+  {id:'tiers',name:'Pathfinder',txt:'Win a match on a Hard battlefield',coin:200,test:()=>tierWins('hard')>=1},
   {id:'goals30',name:'Completionist',txt:'Complete 30 battlefield goals',coin:300,test:()=>goalTotal()>=30}
 ];
 /* Every battlefield has the same three goals; the score to beat rises with its tier. */
@@ -71,7 +71,8 @@ const goalCount=sc=>goalState(sc).filter(Boolean).length;
 const goalTotal=()=>{let n=0;for(const sc of SCENES)n+=goalCount(sc);return n;};
 /* Tiers open in order: a tier needs wins on enough different battlefields of the one below it. */
 const tierWins=t=>{let n=0;for(const sc of SCENES)if(sc.tier===t&&PROFILE.won[sc.id])n++;return n;};
-function tierOpen(t){const need=TIERS[t].need;return !need||(tierOpen(need[0])&&tierWins(need[0])>=need[1]);}
+/* every battlefield is open from the first match; tiers only say how hard a place is */
+function tierOpen(t){return true;}
 function tierNote(t){
   const need=TIERS[t].need;if(!need||tierOpen(t))return '';
   return Math.min(need[1],tierWins(need[0]))+'/'+need[1]+' '+TIERS[need[0]].name+' wins to unlock '+TIERS[t].name;
