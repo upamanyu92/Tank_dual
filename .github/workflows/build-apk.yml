@@ -42,25 +42,6 @@ jobs:
             -storepass tankduel -keypass tankduel -alias tankduel \
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tank Duel"
 
-      # Optional: if these four repository secrets exist, the release is signed with that key instead
-      # (a separate Google Play upload key). Otherwise the cached key above signs everything.
-      - name: Use upload key from secrets
-        env:
-          UPLOAD_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
-          UPLOAD_PW: ${{ secrets.UPLOAD_STORE_PASSWORD }}
-          UPLOAD_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
-          UPLOAD_KPW: ${{ secrets.UPLOAD_KEY_PASSWORD }}
-        run: |
-          if [ -n "$UPLOAD_B64" ]; then
-            mkdir -p "$RUNNER_TEMP/up"
-            echo "$UPLOAD_B64" | base64 -d > "$RUNNER_TEMP/up/upload.jks"
-            echo "UPLOAD_STORE_FILE=$RUNNER_TEMP/up/upload.jks" >> "$GITHUB_ENV"
-            echo "UPLOAD_STORE_PASSWORD=$UPLOAD_PW" >> "$GITHUB_ENV"
-            echo "UPLOAD_KEY_ALIAS=$UPLOAD_ALIAS" >> "$GITHUB_ENV"
-            echo "UPLOAD_KEY_PASSWORD=${UPLOAD_KPW:-$UPLOAD_PW}" >> "$GITHUB_ENV"
-            echo "Signing with the upload key from secrets"
-          fi
-
       - name: Assemble the game page from web/
         run: python3 tools/build_web.py
 

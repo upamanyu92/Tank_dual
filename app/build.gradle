@@ -3,7 +3,7 @@ plugins {
 }
 
 // CI numbers each build so a newer APK always installs over an older one.
-def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+def buildNumber = (System.getenv('VERSION_CODE') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
 // The version people see lives in the VERSION file at the top of the repository.
 def appVersion = rootProject.file('VERSION').text.trim()
 // Optional signing key. The CI workflow creates it; without it the debug key is used.

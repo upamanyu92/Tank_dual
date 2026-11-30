@@ -31,3 +31,8 @@ Signing certificate SHA-256 of the bundle:
 - **Android 16 changes handled in this build:** Back gesture (predictive back callback), immersive mode, and the opt-out that keeps the landscape lock on tablets. Not verified on an Android 16 device.
 - **Play pre-launch report:** Play runs the bundle on test devices after upload and lists crashes. Read it before promoting.
 - **IP:** the app uses public-domain myth names and original hero weapons. No Marvel, DC or other trademarked characters appear in the icon, screenshots or listing text.
+
+## Release workflow
+- **Push to `main`** runs "Build APK": a sideload APK (and a test bundle) signed with the cached key. Do not upload these to Play.
+- **Play releases** use "Release build (Google Play)": Actions → that workflow → Run workflow (or push a tag such as `play-1.3.2`). It needs the secrets `UPLOAD_KEYSTORE_B64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS` and optionally `UPLOAD_KEY_PASSWORD`, stops with a clear error if one is missing, and publishes `TankDuel-<version>.aab` and `.apk` to a GitHub release named `play-v<version>`. Its version code is the commit count plus 100, so it always rises.
+- Raise the number in the `VERSION` file before each new Play release. A new Play upload must have a higher version code than the last one uploaded.
