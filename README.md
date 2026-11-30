@@ -4,7 +4,7 @@ A turn-based artillery game for Android. Two tanks trade shots across terrain th
 
 ## Install
 
-Open the latest entry under **Releases**, download `TankDuel.apk` on an Android phone (Android 6 or newer) and open it. Android will ask you to allow installs from your browser the first time.
+Open the latest entry under **Releases**, download `TankDuel.apk` on an Android phone (Android 7 or newer) and open it. Android will ask you to allow installs from your browser the first time.
 
 ## How it is built
 
