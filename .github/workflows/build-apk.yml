@@ -25,22 +25,35 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      # The signing key is made once and kept in the Actions cache, never in the
-      # repository, so that each new build installs over the previous one.
+      # The signing key is never invented here. It comes from the Actions cache (the key that
+      # earlier releases and Google Play already know) or, if the cache is empty, from the
+      # ANDROID_KEYSTORE_* repository secrets. With neither, the build stops instead of making a new key.
       - name: Restore signing key
         id: key
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: signing/tankduel.jks
           key: tankduel-signing-key-v1
 
-      - name: Create signing key (first build only)
+      - name: Use the keystore from secrets (cache empty)
         if: steps.key.outputs.cache-hit != 'true'
+        env:
+          B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KPW: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          mkdir -p signing
-          keytool -genkeypair -keystore signing/tankduel.jks -storetype PKCS12 \
-            -storepass tankduel -keypass tankduel -alias tankduel \
-            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tank Duel"
+          if [ -z "$B64" ] || [ -z "$PW" ] || [ -z "$AL" ]; then
+            echo "::error::No signing key: the cache is empty and the ANDROID_KEYSTORE_* secrets are not set. Refusing to create a new key, because a different key breaks updates and Google Play uploads."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/up"
+          echo "$B64" | base64 -d > "$RUNNER_TEMP/up/upload.jks"
+          echo "UPLOAD_STORE_FILE=$RUNNER_TEMP/up/upload.jks" >> "$GITHUB_ENV"
+          echo "UPLOAD_STORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          echo "UPLOAD_KEY_ALIAS=$AL" >> "$GITHUB_ENV"
+          echo "UPLOAD_KEY_PASSWORD=${KPW:-$PW}" >> "$GITHUB_ENV"
+          echo "::add-mask::$PW"
 
       - name: Assemble the game page from web/
         run: python3 tools/build_web.py
