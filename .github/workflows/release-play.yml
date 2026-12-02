@@ -4,6 +4,14 @@ name: Release build (Google Play)
 # Run it from Actions → "Release build (Google Play)" → Run workflow, or push a tag like play-1.3.2.
 on:
   workflow_dispatch:
+    inputs:
+      signing:
+        description: 'Which key signs the bundle'
+        type: choice
+        default: cached
+        options:
+          - cached    # the key Play already knows (the one every v1.x GitHub release was signed with)
+          - secrets   # your own keystore from the ANDROID_KEYSTORE_* secrets (needs an upload-key reset in Play first)
   push:
     tags: ['play-*']
 
@@ -29,7 +37,22 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Restore the cached signing key
+        if: ${{ (inputs.signing || 'cached') == 'cached' }}
+        id: key
+        uses: actions/cache/restore@v4
+        with:
+          path: signing/tankduel.jks
+          key: tankduel-signing-key-v1
+
+      - name: Stop if the cached key is gone
+        if: ${{ (inputs.signing || 'cached') == 'cached' && steps.key.outputs.cache-hit != 'true' }}
+        run: |
+          echo "::error::The cached signing key was not found (GitHub deletes caches unused for 7 days). Do not run 'Build APK' to recreate it: that makes a different key. Use signing=secrets after resetting the Play upload key."
+          exit 1
+
       - name: Check the signing secrets exist
+        if: ${{ inputs.signing == 'secrets' }}
         env:
           B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -45,6 +68,7 @@ jobs:
           fi
 
       - name: Decode the upload keystore
+        if: ${{ inputs.signing == 'secrets' }}
         env:
           B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -63,8 +87,8 @@ jobs:
 
       - name: Version code
         run: |
-          # Counted from the commit history and offset, so it keeps rising and stays above earlier CI builds.
-          echo "VERSION_CODE=$(( $(git rev-list --count HEAD) + 100 ))" >> "$GITHUB_ENV"
+          # Rises with every run of this workflow (even on the same commit) and stays above all earlier uploads.
+          echo "VERSION_CODE=$(( 200 + ${{ github.run_number }} ))" >> "$GITHUB_ENV"
 
       - name: Assemble the game page from web/
         run: python3 tools/build_web.py
@@ -80,7 +104,7 @@ jobs:
           cp app/build/outputs/apk/release/*.apk "dist/TankDuel-$V.apk"
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           echo "--- bundle signature"; jarsigner -verify -certs "dist/TankDuel-$V.aab" | head -2
-          keytool -printcert -jarfile "dist/TankDuel-$V.aab" | grep -E "Owner|SHA256|Valid"
+          keytool -printcert -jarfile "dist/TankDuel-$V.aab" | grep -E "Owner|SHA1|SHA256|Valid"
           echo "--- apk"; "$BT/apksigner" verify --verbose --print-certs "dist/TankDuel-$V.apk" | head -6
           "$BT/aapt2" dump badging "dist/TankDuel-$V.apk" | head -3
           ls -l dist
@@ -97,7 +121,7 @@ jobs:
         run: |
           V="$(tr -d '[:space:]' < VERSION)"
           TAG="play-v$V"
-          NOTES="Signed with the upload key from repository secrets. Upload TankDuel-$V.aab to the Play Console. Version code $VERSION_CODE, commit ${{ github.sha }}."
+          NOTES="Signed with the ${{ inputs.signing || 'cached' }} key. Upload TankDuel-$V.aab to the Play Console. Version code $VERSION_CODE, commit ${{ github.sha }}."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --notes "$NOTES"
