@@ -8,10 +8,10 @@ on:
       signing:
         description: 'Which key signs the bundle'
         type: choice
-        default: cached
+        default: secrets
         options:
-          - cached    # the key Play already knows (the one every v1.x GitHub release was signed with)
-          - secrets   # your own keystore from the ANDROID_KEYSTORE_* secrets (needs an upload-key reset in Play first)
+          - secrets   # your own keystore from the ANDROID_KEYSTORE_* secrets: the Play upload key since the reset that took effect on 4 Dec 2026
+          - cached    # the old Actions-cache key (CN=Tank Duel). Play no longer accepts it; use only for a sideload test build
   push:
     tags: ['play-*']
 
@@ -25,6 +25,12 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # A tag push has no inputs, so it signs with the Play upload key too.
+      SIGNING: ${{ inputs.signing || 'secrets' }}
+      # SHA-1 of the upload certificate Play Console registered for com.tankduel.game.
+      # A repository variable PLAY_UPLOAD_CERT_SHA1 overrides it if the key is ever reset again.
+      EXPECTED_UPLOAD_SHA1: ${{ vars.PLAY_UPLOAD_CERT_SHA1 || '6D:28:E0:7F:6D:45:40:B7:4C:57:8C:57:19:FC:F3:84:DF:B7:2C:31' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,7 +44,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Restore the cached signing key
-        if: ${{ (inputs.signing || 'cached') == 'cached' }}
+        if: ${{ env.SIGNING == 'cached' }}
         id: key
         uses: actions/cache/restore@v4
         with:
@@ -46,13 +52,13 @@ jobs:
           key: tankduel-signing-key-v1
 
       - name: Stop if the cached key is gone
-        if: ${{ (inputs.signing || 'cached') == 'cached' && steps.key.outputs.cache-hit != 'true' }}
+        if: ${{ env.SIGNING == 'cached' && steps.key.outputs.cache-hit != 'true' }}
         run: |
           echo "::error::The cached signing key was not found (GitHub deletes caches unused for 7 days). Do not run 'Build APK' to recreate it: that makes a different key. Use signing=secrets after resetting the Play upload key."
           exit 1
 
       - name: Check the signing secrets exist
-        if: ${{ inputs.signing == 'secrets' }}
+        if: ${{ env.SIGNING == 'secrets' }}
         env:
           B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -68,7 +74,7 @@ jobs:
           fi
 
       - name: Decode the upload keystore
-        if: ${{ inputs.signing == 'secrets' }}
+        if: ${{ env.SIGNING == 'secrets' }}
         env:
           B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -84,6 +90,18 @@ jobs:
           echo "::add-mask::$PW"
           # fail now, with a clear message, if the password or alias is wrong
           keytool -list -keystore "$RUNNER_TEMP/up/upload.jks" -storepass "$PW" -alias "$AL" | tail -2
+
+      - name: Check the keystore is the upload key Play expects
+        if: ${{ env.SIGNING == 'secrets' }}
+        run: |
+          ACTUAL="$(keytool -list -v -keystore "$UPLOAD_STORE_FILE" -storepass "$UPLOAD_STORE_PASSWORD" -alias "$UPLOAD_KEY_ALIAS" \
+            | awk '/SHA1:/ {print $2; exit}')"
+          echo "Keystore certificate SHA-1: $ACTUAL"
+          echo "Play upload certificate SHA-1: $EXPECTED_UPLOAD_SHA1"
+          if [ "${ACTUAL^^}" != "${EXPECTED_UPLOAD_SHA1^^}" ]; then
+            echo "::error::The keystore in ANDROID_KEYSTORE_BASE64 is not the upload key registered in Play Console. Play would reject this bundle."
+            exit 1
+          fi
 
       - name: Version code
         run: |
@@ -115,13 +133,15 @@ jobs:
           path: dist/*
           retention-days: 30
 
+      # Branch runs are test builds: the bundle is in the run's artifacts, and no release is published.
       - name: Publish a release
+        if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="$(tr -d '[:space:]' < VERSION)"
           TAG="play-v$V"
-          NOTES="Signed with the ${{ inputs.signing || 'cached' }} key. Upload TankDuel-$V.aab to the Play Console. Version code $VERSION_CODE, commit ${{ github.sha }}."
+          NOTES="Signed with the ${{ env.SIGNING }} key. Upload TankDuel-$V.aab to the Play Console. Version code $VERSION_CODE, commit ${{ github.sha }}."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --notes "$NOTES"

@@ -87,7 +87,7 @@ jobs:
         run: |
           # The release is named after the VERSION file. A later build of the same version replaces its APK.
           V="$(tr -d '[:space:]' < VERSION)"
-          NOTES="TankDuel.apk installs directly on an Android phone; TankDuel.aab is the app bundle for the Google Play Console. Build ${{ github.run_number }}, from commit ${{ github.sha }}."
+          NOTES="TankDuel.apk installs directly on an Android phone. TankDuel.aab here is signed with the sideload key, which Play no longer accepts: take the Play bundle from the play-v$V release (Release build workflow). Build ${{ github.run_number }}, from commit ${{ github.sha }}."
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" dist/TankDuel.apk dist/TankDuel.aab --clobber
             gh release edit "v$V" --notes "$NOTES"
